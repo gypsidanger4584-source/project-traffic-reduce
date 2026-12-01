@@ -32,3 +32,12 @@ ptr:
   detectors:
     core: [D-35, D-38, D-34, D-37, B-17]
     exit-sink: [B-11, B-16]
+  etl:
+    road-roles:
+      D-35: MAIN
+      D-38: PARALLEL
+      D-37: PARALLEL
+      D-34: CROSS
+      B-17: EXTENSION
+      B-11: EXIT_SINK
+      B-16: EXIT_SINK
