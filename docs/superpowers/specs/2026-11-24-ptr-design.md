@@ -96,7 +96,7 @@ TOPIS xlsx → Spring Batch ETL → PostgreSQL
   - `id` PK
   - `code` UNIQUE NOT NULL — 엑셀 지점번호
   - `name` NOT NULL — 엑셀 지점명칭
-  - `road_role` CHECK `MAIN|PARALLEL|EXIT_SINK` — 스펙 부여
+  - `road_role` CHECK `MAIN|PARALLEL|CROSS|EXTENSION|EXIT_SINK|OTHER` — 스펙 부여 (§2.1 역할 매핑: 주축=MAIN, 동·서측 병렬=PARALLEL, 남측 횡축=CROSS, 서측 남측 연장=EXTENSION, 출구 싱크=EXIT_SINK, 그 외 비대상·제외 지점=OTHER)
   - `lat`, `lon` NOT NULL — 엑셀 좌표 (합의: 포함)
 - `detector_direction`
   - `id` PK
@@ -268,3 +268,12 @@ EvCharge에서 약했던 것 → PTR에서 의도적으로 채울 축.
 **P2 이후 DB 심화 (예약):** `cell_snapshot`/`tick_log` 대량 insert, 파티셔닝 여부 ADR, 핫패스 Redis vs 콜드 Postgres 경계.
 
 **의도적 비범위 (지금 안 잡음):** Kafka 필수화, 클라우드 배포, 인증/인가, EvCharge급 분산락 면접 스토리 재탕(셀 락은 필요 시 P3에서 최소).
+
+## 15. P1 결정 기록 (2025 데이터 기준)
+
+- **주중 정의**: 월–금, 공휴일 제외. 엑셀 `요일(2)`(4–12월)·`요일`(1–12월)은 공휴일 판정에 쓰지 않음 (5/5 어린이날 `평일` 확인).
+- **공휴일 원천**: `holiday` 테이블. 2025 주중 해당 공휴일 = 1/1, 1/27, 1/28, 1/29, 1/30, 3/3, 5/5, 5/6, 6/3, 6/6, 8/15, 10/3, 10/6, 10/7, 10/8, 10/9, 12/25 (17일). 2025-10-09 한글날 포함. 정기점검 날짜(4/25, 5/30, 6/27, 7/25, 8/29)는 공휴일 아님.
+- **빈 칸**: `NULL` 유지, 집계에서 제외. 0으로 채우지 않음.
+- **표본 기준 N**: 시뮬 대상 지점 5개(D-35, D-38, D-37, D-34, B-17)가 살아남도록 설정. 주중 표본 기준 최소 D-38 유출 72 → **제외 규칙 `sample_n ≤ 71`**(잠정, 주말 프로파일은 이번 범위 밖).
+- **주말 프로파일**: 이번 P1 범위 밖. 스키마에 `day_type` 없음 → 필요 시 V2에서 추가.
+- **도로 역할 값 (초기 확정)**: `road_role` = `MAIN`, `PARALLEL`, `CROSS`, `EXTENSION`, `EXIT_SINK`, `OTHER`. 동측·서측 병렬은 `PARALLEL` 하나로 묶음(방향은 지점 코드·도로명으로 구분). 제외 지점(D-42·D-43·D-36)과 비대상 지점은 `OTHER`. 스키마 변경은 V3 마이그레이션에서 CHECK 교체로 처리 (V1 수정 금지).
