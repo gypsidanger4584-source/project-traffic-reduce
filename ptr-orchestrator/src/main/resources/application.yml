@@ -33,6 +33,7 @@ ptr:
     core: [D-35, D-38, D-34, D-37, B-17]
     exit-sink: [B-11, B-16]
   etl:
+    load-master-on-startup: false
     road-roles:
       D-35: MAIN
       D-38: PARALLEL

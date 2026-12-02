@@ -5,6 +5,10 @@ import com.ptr.domain.RoadRole;
 import java.io.File;
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.CellType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +34,7 @@ public class EtlService {
     private static final String STATION_SHEET = "수집지점 주소 및 좌표";
     private static final String DATA_SHEET = "2025년 04월";
     private static final Pattern STATION_CODE = Pattern.compile("[A-Z]-\\d+");
+    private static final int[] RAW_HOURS = { 6,7,8,9,16,17,18,19};
 
     private static final String UPSERT_DETECTOR_SQL = """
             INSERT INTO detector (code, road_role, name, lat, lon)
@@ -39,6 +44,13 @@ public class EtlService {
                           name = EXCLUDED.name,
                           lat = EXCLUDED.lat,
                           lon = EXCLUDED.lon
+            """;
+    
+    private static final String UPSERT_DETECTOR_DIRECTION_SQL = """
+            INSERT INTO detector_direction (detector_id, dir, label)
+            VALUES ((SELECT id FROM detector WHERE code = ?), ?, ?)
+            ON CONFLICT (detector_id, dir)
+            DO UPDATE SET label = EXCLUDED.label
             """;
 
     private final RoadRoleProperties roadRoleProperties;
@@ -60,6 +72,52 @@ public class EtlService {
             log.info("detector upsert: {} rows", stations.size());
         }
     }
+
+    public void loadDirections() throws IOException {
+        try(Workbook workbook = WorkbookFactory.create(new File(SOURCE_FILE), null, true)) {
+            Sheet sheet = workbook.getSheet(DATA_SHEET);
+            if(sheet == null){
+                throw new IllegalStateException("시트 없음:" + DATA_SHEET);
+            }
+            List<DirectionRow> directions = readDirections(sheet);
+            saveDirections(directions);
+            log.info("detector_direction upsert: {} rows", directions.size());
+        }
+    }
+
+    List<RawHourlyRow> readRawHourly(Sheet sheet, String sourceFile) {
+        Map<String,Integer> header  = headerIndex(sheet.getRow(0));
+        int dateCol = column(header, "일자");
+        int codeCol = column(header, "지점번호");
+        int dirCol = column(header, "방향");
+        Integer dowCol = header.containsKey("요일") ? header.get("요일") : header.get("요일(2)");
+
+        List<RawHourlyRow> rows = new ArrayList<>();
+        for(Row row : sheet){
+            Cell codeCell = row.getCell(codeCol);
+            if (codeCell == null) continue;
+            String code = codeCell.getStringCellValue().trim();
+            if(!STATION_CODE.matcher(code).matches()) continue;
+
+            LocalDate obsDate = parseObsDate(row.getCell(dateCol));
+            Direction dir = toDirection(row.getCell(dirCol).getStringCellValue().trim());
+            String dow = dowCol ==  null ||  row.getCell(dowCol) == null
+                    ? null : row.getCell(dowCol).getStringCellValue().trim();
+            
+            for(int hour : RAW_HOURS) {
+                Integer volume = readVolume(row.getCell(column(header, hour + "시")));
+                rows.add(new RawHourlyRow(code, dir, obsDate, hour,volume, dow,sourceFile));
+            }
+        }
+        return rows;
+    }
+
+
+    public void loadDetectorMaster() throws IOException {
+        loadStations();
+        loadDirections();
+    }
+
 
     List<StationRow> readStations(Sheet sheet) {
         Map<String, Integer> header = headerIndex(sheet.getRow(0));
@@ -115,6 +173,14 @@ public class EtlService {
         });
     }
 
+    void saveDirections(List<DirectionRow> directions) {
+        jdbcTemplate.batchUpdate(UPSERT_DETECTOR_DIRECTION_SQL, directions, directions.size(),(ps,d) ->{
+            ps.setString(1, d.stationCode());
+            ps.setString(2, d.direction().name());
+            ps.setString(3, d.label());
+        });
+    }
+
     private Map<String, Integer> headerIndex(Row header) {
         Map<String, Integer> index = new HashMap<>();
         for (Cell cell : header) {
@@ -137,5 +203,33 @@ public class EtlService {
             case "유출" -> Direction.OUT;
             default -> throw new IllegalArgumentException("알 수 없는 방향: " + raw);
         };
+    }
+
+    private LocalDate parseObsDate(Cell cell){
+        if(cell.getCellType() == CellType.NUMERIC){
+            if (DateUtil.isCellDateFormatted(cell)){
+                return cell.getLocalDateTimeCellValue().toLocalDate();
+            }
+            return LocalDate.parse(String.valueOf((long) cell.getNumericCellValue()),
+                DateTimeFormatter.BASIC_ISO_DATE);
+        }
+        return LocalDate.parse(cell.getStringCellValue().trim(),DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    private Integer readVolume(Cell cell) {
+        if(cell == null || cell.getCellType() == CellType.BLANK){
+            return null;
+        }
+        if(cell.getCellType() == CellType.STRING){
+            String raw = cell.getStringCellValue().trim();
+            if(raw.isEmpty() || "-".equals(raw)){
+                return null;
+            }
+            return Integer.parseInt(raw);
+        }
+        if(cell.getCellType() == CellType.NUMERIC){
+            return (int) cell.getNumericCellValue();
+        }
+        return null;
     }
 }
