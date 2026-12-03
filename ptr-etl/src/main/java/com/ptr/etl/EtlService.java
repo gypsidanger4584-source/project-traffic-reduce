@@ -45,6 +45,21 @@ public class EtlService {
                           lat = EXCLUDED.lat,
                           lon = EXCLUDED.lon
             """;
+
+    private static final String UPSERT_TRAFFIC_RAW_HOURLY_SQL = """
+            INSERT INTO traffic_raw_hourly
+                (detector_direction_id, obs_date, hour, volume, day_of_week, source_file)
+            VALUES (
+                (SELECT dd.id
+                    FROM detector_direction dd
+                    JOIN detector d ON d.id = dd.detector_id
+                    WHERE d.code = ? AND dd.dir = ?),
+                    ?, ?, ?, ?, ?)
+            ON CONFLICT (detector_direction_id, obs_date, hour)
+            DO UPDATE SET volume = EXCLUDED.volume,
+                        day_of_week = EXCLUDED.day_of_week,
+                        source_file = EXCLUDED.source_file
+            """;
     
     private static final String UPSERT_DETECTOR_DIRECTION_SQL = """
             INSERT INTO detector_direction (detector_id, dir, label)
@@ -118,6 +133,19 @@ public class EtlService {
         loadDirections();
     }
 
+    public void loadRawHourly() throws IOException {
+        File file = new File(SOURCE_FILE);
+        try(Workbook workbook = WorkbookFactory.create(file, null, true)) {
+            Sheet sheet = workbook.getSheet(DATA_SHEET);
+            if(sheet == null){
+                throw new IllegalStateException("시트 없음 : " +DATA_SHEET);
+            }
+            List<RawHourlyRow> rows = readRawHourly(sheet,file.getName());
+            saveRawHourly(rows);
+            log.info("traffic_raw_hourly upsert: {} rows", rows.size());
+        }
+    }
+
 
     List<StationRow> readStations(Sheet sheet) {
         Map<String, Integer> header = headerIndex(sheet.getRow(0));
@@ -181,6 +209,18 @@ public class EtlService {
         });
     }
 
+    void saveRawHourly(List<RawHourlyRow> rows){
+        jdbcTemplate.batchUpdate(UPSERT_TRAFFIC_RAW_HOURLY_SQL, rows, rows.size(), (ps,r)->{
+            ps.setString(1, r.stationCode());
+            ps.setString(2, r.direction().name());
+            ps.setObject(3, r.obsDate());
+            ps.setInt(4, r.hour());
+            ps.setObject(5, r.volume());
+            ps.setString(6, r.dayOfWeek());
+            ps.setString(7, r.sourceFile());
+        });
+    }
+
     private Map<String, Integer> headerIndex(Row header) {
         Map<String, Integer> index = new HashMap<>();
         for (Cell cell : header) {
@@ -206,7 +246,7 @@ public class EtlService {
     }
 
     private LocalDate parseObsDate(Cell cell){
-        if(cell.getCellType() == CellType.NUMERIC){
+        if(cell.getCellType() == CellType.NUMERIC){ 
             if (DateUtil.isCellDateFormatted(cell)){
                 return cell.getLocalDateTimeCellValue().toLocalDate();
             }

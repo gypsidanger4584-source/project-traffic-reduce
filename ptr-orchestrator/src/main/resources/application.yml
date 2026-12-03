@@ -34,6 +34,7 @@ ptr:
     exit-sink: [B-11, B-16]
   etl:
     load-master-on-startup: false
+    load-raw-on-startup: false
     road-roles:
       D-35: MAIN
       D-38: PARALLEL
