@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 
 @ConfigurationProperties(prefix = "ptr.etl")
-public record RoadRoleProperties(Map<String, RoadRole> roadRoles) {
-    
-}
+public record RoadRoleProperties(
+    String topisDir,
+    Map<String, RoadRole> roadRoles
+
+){}

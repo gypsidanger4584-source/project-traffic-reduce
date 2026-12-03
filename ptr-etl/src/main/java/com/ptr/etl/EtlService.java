@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
@@ -23,18 +24,22 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import java.sql.PreparedStatement;
+import java.util.Arrays;
+import java.util.Comparator;
 
 @Service
 public class EtlService {
 
     private static final Logger log = LoggerFactory.getLogger(EtlService.class);
 
-    private static final String SOURCE_FILE =
-            "C:\\Users\\ryudw\\OneDrive\\바탕 화면\\project etc\\25년도 교통량\\04월 서울시 교통량 조사자료(2025).xlsx";
     private static final String STATION_SHEET = "수집지점 주소 및 좌표";
-    private static final String DATA_SHEET = "2025년 04월";
     private static final Pattern STATION_CODE = Pattern.compile("[A-Z]-\\d+");
-    private static final int[] RAW_HOURS = { 6,7,8,9,16,17,18,19};
+    private static final Pattern MONTH_FILE_NAME =
+            Pattern.compile("^(\\d{2})월.*\\((\\d{4})\\)\\.xlsx$");
+    private static final int[] RAW_HOURS = {6, 7, 8, 9, 16, 17, 18, 19};
+    private static final int[] AM_HOURS = {6, 7, 8, 9};
+    private static final int[] PM_HOURS = {16, 17, 18, 19};
 
     private static final String UPSERT_DETECTOR_SQL = """
             INSERT INTO detector (code, road_role, name, lat, lon)
@@ -60,6 +65,19 @@ public class EtlService {
                         day_of_week = EXCLUDED.day_of_week,
                         source_file = EXCLUDED.source_file
             """;
+
+    private static final String INSERT_TRAFFIC_HOURLY_FROM_RAW_SQL = """
+            INSERT INTO traffic_hourly (detector_direction_id, obs_date, hour, volume)
+            SELECT r.detector_direction_id, r.obs_date, r.hour, r.volume
+              FROM traffic_raw_hourly r
+             WHERE EXTRACT(ISODOW FROM r.obs_date) BETWEEN 1 AND 5
+               AND NOT EXISTS (
+                     SELECT 1 FROM holiday h
+                      WHERE h.holiday_date = r.obs_date
+               )
+            ON CONFLICT (detector_direction_id, obs_date, hour)
+            DO UPDATE SET volume = EXCLUDED.volume
+            """;
     
     private static final String UPSERT_DETECTOR_DIRECTION_SQL = """
             INSERT INTO detector_direction (detector_id, dir, label)
@@ -68,6 +86,30 @@ public class EtlService {
             DO UPDATE SET label = EXCLUDED.label
             """;
 
+    private static final String UPSERT_DEMAND_PROFILE_SQL = """
+            INSERT INTO demand_profile (name, year, peak, stat)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (year, peak, stat)
+            DO UPDATE SET name = EXCLUDED.name
+            RETURNING id
+            """;
+
+    private static final String UPSERT_DEMAND_PROFILE_SLOTS_SQL = """
+            INSERT INTO demand_profile_slot
+                (profile_id, detector_direction_id, hour, vehs_per_hour, sample_n)
+            SELECT ?, h.detector_direction_id, h.hour,
+                   ROUND(percentile_cont(?) WITHIN GROUP (ORDER BY h.volume))::int,
+                   COUNT(*)::int
+              FROM traffic_hourly h
+             WHERE h.volume IS NOT NULL
+               AND h.hour = ANY(?)
+             GROUP BY h.detector_direction_id, h.hour
+            ON CONFLICT (profile_id, detector_direction_id, hour)
+            DO UPDATE SET vehs_per_hour = EXCLUDED.vehs_per_hour,
+                          sample_n = EXCLUDED.sample_n
+            """;
+
+    
     private final RoadRoleProperties roadRoleProperties;
     private final JdbcTemplate jdbcTemplate;
 
@@ -77,26 +119,29 @@ public class EtlService {
     }
 
     public void loadStations() throws IOException {
-        try (Workbook workbook = WorkbookFactory.create(new File(SOURCE_FILE), null, true)) {
+        File file = listTopisMonthFiles().get(0);
+        try (Workbook workbook = WorkbookFactory.create(file, null, true)) {
             Sheet sheet = workbook.getSheet(STATION_SHEET);
             if (sheet == null) {
                 throw new IllegalStateException("시트 없음: " + STATION_SHEET);
             }
             List<StationRow> stations = readStations(sheet);
             saveStations(stations);
-            log.info("detector upsert: {} rows", stations.size());
+            log.info("detector upsert: {} rows (from {})", stations.size(), file.getName());
         }
     }
 
     public void loadDirections() throws IOException {
-        try(Workbook workbook = WorkbookFactory.create(new File(SOURCE_FILE), null, true)) {
-            Sheet sheet = workbook.getSheet(DATA_SHEET);
-            if(sheet == null){
-                throw new IllegalStateException("시트 없음:" + DATA_SHEET);
+        File file = listTopisMonthFiles().get(0);
+        String dataSheet = dataSheetName(file);
+        try (Workbook workbook = WorkbookFactory.create(file, null, true)) {
+            Sheet sheet = workbook.getSheet(dataSheet);
+            if (sheet == null) {
+                throw new IllegalStateException("시트 없음: " + dataSheet);
             }
             List<DirectionRow> directions = readDirections(sheet);
             saveDirections(directions);
-            log.info("detector_direction upsert: {} rows", directions.size());
+            log.info("detector_direction upsert: {} rows (from {})", directions.size(), file.getName());
         }
     }
 
@@ -134,16 +179,61 @@ public class EtlService {
     }
 
     public void loadRawHourly() throws IOException {
-        File file = new File(SOURCE_FILE);
-        try(Workbook workbook = WorkbookFactory.create(file, null, true)) {
-            Sheet sheet = workbook.getSheet(DATA_SHEET);
-            if(sheet == null){
-                throw new IllegalStateException("시트 없음 : " +DATA_SHEET);
+        int total = 0;
+        for (File file : listTopisMonthFiles()) {
+            String dataSheet = dataSheetName(file);
+            try (Workbook workbook = WorkbookFactory.create(file, null, true)) {
+                Sheet sheet = workbook.getSheet(dataSheet);
+                if (sheet == null) {
+                    throw new IllegalStateException("시트 없음: " + dataSheet + " in " + file.getName());
+                }
+                List<RawHourlyRow> rows = readRawHourly(sheet, file.getName());
+                saveRawHourly(rows);
+                total += rows.size();
+                log.info("traffic_raw_hourly upsert: {} rows from {}", rows.size(), file.getName());
             }
-            List<RawHourlyRow> rows = readRawHourly(sheet,file.getName());
-            saveRawHourly(rows);
-            log.info("traffic_raw_hourly upsert: {} rows", rows.size());
         }
+        log.info("traffic_raw_hourly upsert total: {} rows", total);
+    }
+
+    public void filterWeekdayToHourly() {
+        int affected = jdbcTemplate.update(INSERT_TRAFFIC_HOURLY_FROM_RAW_SQL);
+        log.info("traffic_hourly from raw (weekday filter): {}rows affected", affected);
+    }
+    long upsertDemandProfile(int year, String peak, String stat){
+        String name = year + "-" + peak + "-" + stat;
+        Long id = jdbcTemplate.queryForObject(
+                UPSERT_DEMAND_PROFILE_SQL,
+                Long.class,
+                name, year,peak, stat);
+            return id;
+    }
+
+    void fillProfileSlots (long profileId, double percentile, int[] hours){
+        jdbcTemplate.update(con -> {
+            PreparedStatement ps = con.prepareStatement(UPSERT_DEMAND_PROFILE_SLOTS_SQL);
+            ps.setLong(1,profileId);
+            ps.setDouble(2, percentile);
+            Integer[] boxed = Arrays.stream(hours).boxed().toArray(Integer[]::new);
+            ps.setArray(3, con.createArrayOf("integer", boxed));
+            return ps;
+        });
+    }
+
+    public void buildDemandProfiles(int year){
+        long amMedianId = upsertDemandProfile(year, "AM" , "MEDIAN");
+        fillProfileSlots(amMedianId, 0.5 , AM_HOURS);
+
+        long amP90Id = upsertDemandProfile(year, "AM" , "P90");
+        fillProfileSlots(amP90Id, 0.9, AM_HOURS);
+
+        long pmMedianId = upsertDemandProfile(year, "PM" , "MEDIAN");
+        fillProfileSlots(pmMedianId, 0.5 , PM_HOURS);
+
+        long pmP90Id = upsertDemandProfile(year, "PM" , "P90");
+        fillProfileSlots(pmP90Id, 0.9, PM_HOURS);
+
+        log.info("demand profiles built for year={}", year);
     }
 
 
@@ -243,6 +333,29 @@ public class EtlService {
             case "유출" -> Direction.OUT;
             default -> throw new IllegalArgumentException("알 수 없는 방향: " + raw);
         };
+    }
+
+    private List<File> listTopisMonthFiles() {
+        File dir = new File(roadRoleProperties.topisDir());
+        if (!dir.isDirectory()) {
+            throw new IllegalStateException("TOPIS 폴더 없음: " + dir.getAbsolutePath());
+        }
+        File[] files = dir.listFiles((d, name) -> name.endsWith(".xlsx") && name.contains("월"));
+        if (files == null || files.length == 0) {
+            throw new IllegalStateException("월별 xlsx 없음: " + dir.getAbsolutePath());
+        }
+        Arrays.sort(files, Comparator.comparing(File::getName));
+        return Arrays.asList(files);
+    }
+
+    private static String dataSheetName(File file) {
+        Matcher matcher = MONTH_FILE_NAME.matcher(file.getName());
+        if (!matcher.matches()) {
+            throw new IllegalStateException("월 파일명 형식 아님: " + file.getName());
+        }
+        String month = matcher.group(1);
+        String year = matcher.group(2);
+        return year + "년 " + month + "월";
     }
 
     private LocalDate parseObsDate(Cell cell){
