@@ -1,0 +1,92 @@
+package com.ptr.sim;
+
+import com.ptr.domain.SimMode;
+import com.ptr.domain.SimRunStatus;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class SimRunner {
+    
+    private static final Logger log = LoggerFactory.getLogger(SimRunner.class);
+
+    private static final String INSERT_RUN_SQL = """
+            INSERT INTO sim_run (profile_id, mode, status, started_at)
+            VALUES (?, ?, ?, ?)
+            RETURNING id
+            """;
+    
+    private static final String INSERT_TICK_SQL = """
+            INSERT INTO tick_log(run_id, tick_no, sim_time_sec, vehicle_count, duration_ms)
+            VALUES (?, ?, ?, ?, ?)
+            """;
+    
+    private static final String COMPLETE_RUN_SQL = """
+            UPDATE sim_run
+            SET status = ?, tick_count = ?, finished_at = ?
+            WHERE id = ?
+            """;
+
+    private final JdbcTemplate jdbcTemplate;
+
+    private static final int SIM_HOURS = 7;
+    
+    private final List<String> coreDetectorCodes;
+
+    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.coreDetectorCodes = detectors.core();
+    }
+
+    public long run(long profileId, SimMode mode, int ticks){
+        Long runId = jdbcTemplate.queryForObject(
+            INSERT_RUN_SQL,
+            Long.class,
+            profileId,
+            mode.name(),
+            SimRunStatus.RUNNING.name(),
+            Timestamp.from(Instant.now()));
+
+            DemandSchedule schedule = 
+                DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
+            SimWorld world = new SimWorld();
+
+        long loopStarted = System.nanoTime();
+        for(int tick = 0; tick < ticks; tick++){
+            long started = System.nanoTime();
+            world.spawn(schedule.spawnPerTick(SIM_HOURS));
+            world.tick();
+            int vehicleCount = world.vehicleCount();
+            long elapsedNanos = System.nanoTime() - started;
+            int durationMs = (int) (elapsedNanos / 1_000_000L);
+            if(durationMs == 0 && elapsedNanos > 0){
+                durationMs = 1;
+            }
+            jdbcTemplate.update(
+                INSERT_TICK_SQL,
+                runId, tick, tick, vehicleCount,durationMs);
+        }
+        
+        long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
+        double tps = ticks / Math.max(wallMs / 1000.0,0.001);
+        log.info(
+            "sim_run {} perf: wallMs={}, ticksPerSec={}",
+            runId,wallMs,String.format("%.1f",tps));
+
+        jdbcTemplate.update(
+            COMPLETE_RUN_SQL,
+            SimRunStatus.COMPLETED.name(),
+            ticks,
+            Timestamp.from(Instant.now()),
+            runId);
+
+        log.info("sim_run {} completed: mode={}, ticks={}", runId,mode,ticks);
+        return runId;
+    }
+    
+}

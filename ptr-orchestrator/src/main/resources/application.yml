@@ -32,6 +32,11 @@ ptr:
   detectors:
     core: [D-35, D-38, D-34, D-37, B-17]
     exit-sink: [B-11, B-16]
+  sim:
+    run-on-startup: false
+    profile-id: 1
+    mode: BASELINE
+    ticks: 100
   etl:
     topis-dir: "C:\\Users\\ryudw\\OneDrive\\바탕 화면\\project etc\\25년도 교통량"
     load-master-on-startup: false
