@@ -54,7 +54,7 @@ public class SimRunner {
 
             DemandSchedule schedule = 
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
-            SimWorld world = new SimWorld();
+            SimWorld world = new SimWorld(mode);
 
         long loopStarted = System.nanoTime();
         for(int tick = 0; tick < ticks; tick++){
@@ -77,6 +77,9 @@ public class SimRunner {
         log.info(
             "sim_run {} perf: wallMs={}, ticksPerSec={}",
             runId,wallMs,String.format("%.1f",tps));
+        log.info(
+            "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
+        log.info("sim_run {} denied={}", runId, world.deniedCount());
 
         jdbcTemplate.update(
             COMPLETE_RUN_SQL,
