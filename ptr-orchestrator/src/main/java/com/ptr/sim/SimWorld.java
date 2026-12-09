@@ -2,6 +2,7 @@ package com.ptr.sim;
 
 import java.util.ArrayList;
 import com.ptr.domain.SimMode;
+import com.ptr.grid.CellSlotGate;
 import java.util.List;
 
 public class SimWorld {
@@ -15,44 +16,57 @@ public class SimWorld {
 
     private long nextId = 0;
     private int denied;
+    private int waits;
     private final SimGrid grid;
     private final SimMode mode;
+    private final CellSlotGate gate;
+    private final String runKey;
 
-    public SimWorld(SimMode mode) {
+    public SimWorld(SimMode mode, CellSlotGate gate, String runKey) {
         this.mode = mode;
         this.grid = new SimGrid(CELL_METERS, TRIP_LENGTH_METERS);
+        this.runKey = runKey;
+        this.gate = gate;
     }
 
     public void tick() {
-        int[] occ = occupancy();
         for (int i = 0; i < vehicles.size(); i++) {
             SimVehicle old = vehicles.get(i);
             double nextPos = old.positionMeters() + STEP_METERS;
             int from = grid.cellIndex(old.positionMeters());
             int to = grid.cellIndex(nextPos);
             double newPos;
-            if (to != from && occ[to] >= MAX_PER_CELL) {
-                newPos = old.positionMeters();
+            if (to != from) {
+                if (!gate.tryEnter(runKey, to, MAX_PER_CELL)) {
+                    newPos = old.positionMeters();
+                    waits++;
+                } else {
+                    gate.leave(runKey, from);
+                    newPos = nextPos;
+                }
             } else {
                 newPos = nextPos;
-                if (to != from) {
-                    occ[from]--;
-                    occ[to]++;
-                }
             }
             vehicles.set(
                     i,
                     new SimVehicle(old.id(), newPos, old.destMeters()));
         }
-        vehicles.removeIf(v -> v.positionMeters() >= v.destMeters());
+        vehicles.removeIf(v -> {
+            if(v.positionMeters() >= v.destMeters()) {
+                gate.leave(runKey, grid.cellIndex(v.positionMeters()));
+                return true;
+            }
+            return false;
+        });
     }
 
     public void spawn(int count) {
         for (int i = 0; i < count; i++) {
-            if (occupancy()[0] >= MAX_PER_CELL) {
+            if (!gate.tryEnter(runKey, 0, MAX_PER_CELL)) {
                 denied += (count - i);
                 break;
             }
+
             double dest;
             if (mode == SimMode.COOP) {
                 int[] occ = occupancy();
@@ -73,6 +87,10 @@ public class SimWorld {
 
     public int deniedCount() {
         return denied;
+    }
+
+    public int waitCount() {
+        return waits;
     }
 
     public int[] occupancy() {

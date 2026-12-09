@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import com.ptr.grid.CellSlotGate;
 
 @Service
 public class SimRunner {
@@ -32,15 +33,22 @@ public class SimRunner {
             WHERE id = ?
             """;
 
+    private static final String INSERT_METRIC_SQL = """
+            INSERT INTO run_metric (run_id, metric_key, metric_value)
+            VALUES (?, ?, ?)
+            """;
+
     private final JdbcTemplate jdbcTemplate;
+    private final CellSlotGate gate;
 
     private static final int SIM_HOURS = 7;
     
     private final List<String> coreDetectorCodes;
 
-    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors) {
+    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors, CellSlotGate gate) {
         this.jdbcTemplate = jdbcTemplate;
         this.coreDetectorCodes = detectors.core();
+        this.gate = gate;
     }
 
     public long run(long profileId, SimMode mode, int ticks){
@@ -54,7 +62,8 @@ public class SimRunner {
 
             DemandSchedule schedule = 
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
-            SimWorld world = new SimWorld(mode);
+            String runKey = "sim:" + runId;
+            SimWorld world = new SimWorld(mode, gate, runKey);
 
         long loopStarted = System.nanoTime();
         for(int tick = 0; tick < ticks; tick++){
@@ -71,6 +80,7 @@ public class SimRunner {
                 INSERT_TICK_SQL,
                 runId, tick, tick, vehicleCount,durationMs);
         }
+        gate.clear(runKey);
         
         long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
         double tps = ticks / Math.max(wallMs / 1000.0,0.001);
@@ -80,6 +90,7 @@ public class SimRunner {
         log.info(
             "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
         log.info("sim_run {} denied={}", runId, world.deniedCount());
+        log.info("sim_run {} waits={}", runId, world.waitCount());
 
         jdbcTemplate.update(
             COMPLETE_RUN_SQL,
@@ -87,6 +98,15 @@ public class SimRunner {
             ticks,
             Timestamp.from(Instant.now()),
             runId);
+        
+        jdbcTemplate.update(
+            INSERT_METRIC_SQL,
+            runId, "denied", world.deniedCount());
+        jdbcTemplate.update(
+            INSERT_METRIC_SQL,
+            runId, "waits", world.waitCount());
+        
+        
 
         log.info("sim_run {} completed: mode={}, ticks={}", runId,mode,ticks);
         return runId;
