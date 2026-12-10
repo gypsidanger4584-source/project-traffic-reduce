@@ -40,15 +40,17 @@ public class SimRunner {
 
     private final JdbcTemplate jdbcTemplate;
     private final CellSlotGate gate;
+    private final SimRunFinalizer finalizer;
 
     private static final int SIM_HOURS = 7;
     
     private final List<String> coreDetectorCodes;
 
-    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors, CellSlotGate gate) {
+    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors, CellSlotGate gate, SimRunFinalizer finalizer) {
         this.jdbcTemplate = jdbcTemplate;
         this.coreDetectorCodes = detectors.core();
         this.gate = gate;
+        this.finalizer = finalizer;
     }
 
     public long run(long profileId, SimMode mode, int ticks){
@@ -64,24 +66,39 @@ public class SimRunner {
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
             String runKey = "sim:" + runId;
             SimWorld world = new SimWorld(mode, gate, runKey);
-
-        long loopStarted = System.nanoTime();
-        for(int tick = 0; tick < ticks; tick++){
-            long started = System.nanoTime();
-            world.spawn(schedule.spawnPerTick(SIM_HOURS));
-            world.tick();
-            int vehicleCount = world.vehicleCount();
-            long elapsedNanos = System.nanoTime() - started;
-            int durationMs = (int) (elapsedNanos / 1_000_000L);
-            if(durationMs == 0 && elapsedNanos > 0){
-                durationMs = 1;
-            }
-            jdbcTemplate.update(
-                INSERT_TICK_SQL,
-                runId, tick, tick, vehicleCount,durationMs);
-        }
-        gate.clear(runKey);
         
+        long loopStarted = System.nanoTime();
+        int doneTicks = 0;
+        try {
+            for(int tick = 0; tick < ticks; tick++){
+                long started = System.nanoTime();
+                world.spawn(schedule.spawnPerTick(SIM_HOURS));
+                world.tick();
+                int vehicleCount = world.vehicleCount();
+                long elapsedNanos = System.nanoTime() - started;
+                int durationMs = (int) (elapsedNanos / 1_000_000L);
+                if(durationMs == 0 && elapsedNanos > 0){
+                    durationMs = 1;
+                }
+                jdbcTemplate.update(
+                    INSERT_TICK_SQL,
+                    runId, tick, tick, vehicleCount,durationMs);
+                doneTicks = tick + 1;
+            }
+        } catch (RuntimeException e) {
+            jdbcTemplate.update(
+                COMPLETE_RUN_SQL,
+                SimRunStatus.FAILED.name(),
+                doneTicks,
+                Timestamp.from(Instant.now()),
+                runId);
+            log.error("sim_run {} failed after {} ticks", runId, doneTicks, e);
+            throw e;
+        } finally {
+            gate.clear(runKey);
+        }
+
+
         long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
         double tps = ticks / Math.max(wallMs / 1000.0,0.001);
         log.info(
@@ -92,21 +109,7 @@ public class SimRunner {
         log.info("sim_run {} denied={}", runId, world.deniedCount());
         log.info("sim_run {} waits={}", runId, world.waitCount());
 
-        jdbcTemplate.update(
-            COMPLETE_RUN_SQL,
-            SimRunStatus.COMPLETED.name(),
-            ticks,
-            Timestamp.from(Instant.now()),
-            runId);
-        
-        jdbcTemplate.update(
-            INSERT_METRIC_SQL,
-            runId, "denied", world.deniedCount());
-        jdbcTemplate.update(
-            INSERT_METRIC_SQL,
-            runId, "waits", world.waitCount());
-        
-        
+        finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount());
 
         log.info("sim_run {} completed: mode={}, ticks={}", runId,mode,ticks);
         return runId;
