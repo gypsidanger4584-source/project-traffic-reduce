@@ -69,7 +69,7 @@ docker compose up -d
 
 ## COOP 의도 (Redis Stream)
 
-키 `ptr:sim:{runId}:intent`. 셀 진입이 거절될 때만 `XADD` (vehicleId, toCell). 스폰은 셀 3·4로 향하는 메시지가 20개 이상이면 목적지를 300m로 줄인다. BASELINE은 스트림에 안 쓴다. 종료 시 스트림 삭제.
+키 `ptr:sim:{runId}:intent`. 셀 진입이 거절될 때만 `XADD` (vehicleId, toCell). BASELINE은 스트림에 안 쓴다. 목적지는 두 모드가 같다. 짝수 id는 500m, 홀수 id는 300m. 의도 메시지는 경로를 바꾸지 않는다. 종료 시 스트림 삭제.
 
 | run | mode | denied | waits | intents | wallMs |
 |-----|------|--------|-------|---------|--------|
@@ -94,7 +94,15 @@ COOP가 waits가 더 많다. 입구 의도가 20을 넘으면 신규 차량이 �
 | 34 | BASELINE | 146 | 597 | 0 | 1029 |
 | 35 | COOP | 145 | 1097 | 1097 | 1172 |
 
-denied는 같다. COOP waits와 signal_waits는 여전히 더 많다. 도착 대수 지표가 없어서, 대기만으로 교통 개선을 말하면 안 된다.
+denied는 같다. COOP waits와 signal_waits는 여전히 더 많다. 그때 COOP는 목적지를 500m로 고정했고 BASELINE은 300m와 500m를 섞었다. 도착 수를 넣은 뒤 그 차이를 분리했다.
+
+| job | 규칙 | BASELINE arrived | COOP arrived | COOP waits |
+|-----|------|------------------|--------------|------------|
+| 6 | 먼 셀이면 300m로 단축 | 36 | 18 | 1097 |
+| 7 | COOP는 전부 500m | 36 | 18 | 1096 |
+| 8 | 두 모드 같은 목적지 | 35 | 36 | 597 |
+
+job 8은 신호 90초, 배율 1, 80틱. BASELINE waits 615, signal_waits 1041. COOP waits 597, signal_waits 1046, intents 597. 도착은 35와 36이다. 의도 스트림은 교통을 줄이지 않았다. 단축 규칙은 도착을 18로 떨어뜨렸고, 지금은 꺼 두었다.
 
 ## 시나리오 잡 API
 

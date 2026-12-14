@@ -25,6 +25,7 @@ public class SimWorld {
 
     private long nextId = 0;
     private int denied;
+    private int arrived;
     private final AtomicInteger waits = new AtomicInteger();
     private final AtomicInteger signalWaits = new AtomicInteger();
     private int simTick;
@@ -106,6 +107,7 @@ public class SimWorld {
         vehicles.removeIf(v -> {
             if(v.positionMeters() >= v.destMeters()) {
                 gate.leave(runKey, grid.cellIndex(v.positionMeters()));
+                arrived++;
                 return true;
             }
             return false;
@@ -158,28 +160,15 @@ public class SimWorld {
     }
 
     public void spawn(int count) {
-        int farIntents = 0;
-        if (mode == SimMode.COOP) {
-            farIntents = intentBus.countToward(runKey, 3) + intentBus.countToward(runKey, 4);
-        }
         for (int i = 0; i < count; i++) {
             if (!gate.tryEnter(runKey, 0, MAX_PER_CELL)) {
                 denied += (count - i);
                 break;
             }
 
-            double dest;
-            if (mode == SimMode.COOP) {
-                int[] occ = occupancy();
-                boolean longBusy = occ[3] >= MAX_PER_CELL
-                        || occ[4] >= MAX_PER_CELL
-                        || farIntents >= MAX_PER_CELL;
-                dest = longBusy ? SHORT_TRIP_METERS : TRIP_LENGTH_METERS;
-            } else {
-                dest = (nextId % 2 == 0)
-                        ? TRIP_LENGTH_METERS
-                        : SHORT_TRIP_METERS;
-            }
+            double dest = (nextId % 2 == 0)
+                    ? TRIP_LENGTH_METERS
+                    : SHORT_TRIP_METERS;
             vehicles.add(new SimVehicle(nextId++, 0.0, dest));
         }
     }
@@ -198,6 +187,10 @@ public class SimWorld {
 
     public int signalWaitCount() {
         return signalWaits.get();
+    }
+
+    public int arrivedCount() {
+        return arrived;
     }
 
     public int[] occupancy() {

@@ -114,6 +114,7 @@ public class SimRunner {
             int intents = intentBus.published(runKey);
             log.info("sim_run {} intents={}", runId, intents);
             log.info("sim_run {} signalWaits={}", runId, world.signalWaitCount());
+            log.info("sim_run {} arrived={}", runId, world.arrivedCount());
 
             finalizer.complete(
                     runId,
@@ -121,7 +122,8 @@ public class SimRunner {
                     world.deniedCount(),
                     world.waitCount(),
                     intents,
-                    world.signalWaitCount());
+                    world.signalWaitCount(),
+                    world.arrivedCount());
         } catch (RuntimeException e) {
             jdbcTemplate.update(
                 COMPLETE_RUN_SQL,

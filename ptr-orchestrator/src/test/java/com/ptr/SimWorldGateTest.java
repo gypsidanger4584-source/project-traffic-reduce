@@ -100,7 +100,7 @@ class SimWorldGateTest {
     }
 
     @Test
-    void coopShortensTripWhenFarCellHasTwentyIntents() {
+    void farCellIntentsDoNotShortenTrip() {
         InMemoryIntentBus bus = new InMemoryIntentBus();
         for (int i = 0; i < 20; i++) {
             bus.publish("sim:short", new com.ptr.vehicle.VehicleIntent(i, 3));
@@ -111,7 +111,8 @@ class SimWorldGateTest {
         for (int i = 0; i < 30; i++) {
             world.tick();
         }
-        assertEquals(0, world.vehicleCount());
+        assertEquals(1, world.vehicleCount());
+        assertEquals(0, world.arrivedCount());
         world.close();
     }
 
@@ -146,6 +147,24 @@ class SimWorldGateTest {
         }
         assertEquals(1, world.signalWaitCount());
         assertEquals(1, world.vehicleCount());
+        world.close();
+    }
+
+    @Test
+    void vehicleArrivesAt500mWithoutSignal() {
+        SimWorld world = new SimWorld(
+                SimMode.BASELINE,
+                new InMemoryCellSlotGate(),
+                "sim:arr",
+                1,
+                NoopIntentBus.INSTANCE,
+                0);
+        world.spawn(1);
+        for (int i = 0; i < 50; i++) {
+            world.tick();
+        }
+        assertEquals(1, world.arrivedCount());
+        assertEquals(0, world.vehicleCount());
         world.close();
     }
 }
