@@ -28,7 +28,8 @@ data/generated/
 *.xlsx
 !data/fixtures/**
 
-# SUMO generated
+# SUMO generated (recipe in sumo/build-net.ps1 is committed)
+sumo/**/*.osm
 sumo/**/*.net.xml
 sumo/**/*.rou.xml
 sumo/**/*.sumocfg
