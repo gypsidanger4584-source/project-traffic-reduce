@@ -87,6 +87,18 @@ ticks=80, workers=2, Redis 게이트.
 
 COOP가 waits가 더 많다. 입구 의도가 20을 넘으면 신규 차량이 전부 300m로 가서 앞 셀에 몰린다. 교통이 줄었다고 쓰면 안 된다. COOP wallMs가 더 긴 이유는 스폰마다 스트림 `XRANGE`다.
 
+## 시나리오 잡 API
+
+앱이 떠 있는 동안 `POST /api/scenario-jobs`가 BASELINE과 COOP를 한 스레드에서 순서대로 돌린다. 바로 `202`와 `QUEUED`를 돌려주고, `GET /api/scenario-jobs/{id}`로 `DONE`과 `run_metric`을 본다.
+
+```bash
+curl -X POST http://localhost:8080/api/scenario-jobs -H "Content-Type: application/json" -d "{\"profileId\":1,\"ticks\":20}"
+```
+
+`ticks`는 10–3600. 비우면 20. `demandScale`(기본 1)과 `signalCycleSec`(기본 90)은 `scenario_job`에만 저장한다. 내부 엔진은 아직 수요 배율과 신호 주기를 쓰지 않는다.
+
+검증: job 1 → `DONE`, baseline run 26 (denied 20, waits 2, intents 0), coop run 27 (denied 20, waits 1, intents 1). 없는 id는 404, ticks=3은 400.
+
 ## Redis
 
 - key prefix: `ptr:sim:{runId}:cell:{n}` (셀 점유 카운터, 락 아님. 용량까지 여러 대)
