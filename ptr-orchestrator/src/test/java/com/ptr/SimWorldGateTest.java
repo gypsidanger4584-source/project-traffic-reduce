@@ -8,6 +8,7 @@ import com.ptr.grid.InMemoryCellSlotGate;
 import com.ptr.sim.SimWorld;
 import com.ptr.grid.CellSlotGate;
 import com.ptr.vehicle.InMemoryIntentBus;
+import com.ptr.vehicle.NoopIntentBus;
 
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +112,24 @@ class SimWorldGateTest {
             world.tick();
         }
         assertEquals(0, world.vehicleCount());
+        world.close();
+    }
+
+    @Test
+    void redHalfOfCycleHoldsVehicleAt200m() {
+        SimWorld world = new SimWorld(
+                SimMode.BASELINE,
+                new InMemoryCellSlotGate(),
+                "sim:sig",
+                1,
+                NoopIntentBus.INSTANCE,
+                10);
+        world.spawn(1);
+        for (int i = 0; i < 20; i++) {
+            world.tick();
+        }
+        assertEquals(1, world.signalWaitCount());
+        assertEquals(1, world.vehicleCount());
         world.close();
     }
 }

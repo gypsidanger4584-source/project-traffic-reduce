@@ -27,12 +27,13 @@ public class SimRunFinalizer {
             """;
 
     @Transactional
-    public void complete(long runId, int ticks, int denied, int waits, int intents) {
+    public void complete(long runId, int ticks, int denied, int waits, int intents, int signalWaits) {
         jdbcTemplate.update(COMPLETE_RUN_SQL,
             SimRunStatus.COMPLETED.name(), ticks,
             Timestamp.from(Instant.now()), runId);
         jdbcTemplate.update(INSERT_METRIC_SQL, runId, "denied", denied);
         jdbcTemplate.update(INSERT_METRIC_SQL, runId, "waits", waits);
         jdbcTemplate.update(INSERT_METRIC_SQL, runId, "intents", intents);
+        jdbcTemplate.update(INSERT_METRIC_SQL, runId, "signal_waits", signalWaits);
     }
 }

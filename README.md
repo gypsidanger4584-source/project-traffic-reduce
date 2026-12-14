@@ -95,7 +95,11 @@ COOP가 waits가 더 많다. 입구 의도가 20을 넘으면 신규 차량이 �
 curl -X POST http://localhost:8080/api/scenario-jobs -H "Content-Type: application/json" -d "{\"profileId\":1,\"ticks\":20}"
 ```
 
-`ticks`는 10–3600. 비우면 20. `demandScale`(기본 1)은 시간당 수요를 나눈 스폰 수에 곱한다. 7시 코어 지점 합 11567대/시 → 틱당 3대, 배율 2면 6대. `signalCycleSec`(기본 90)은 행에만 저장한다. 내부 엔진에 신호가 없다.
+`ticks`는 10–3600. 비우면 20. `demandScale`(기본 1)은 시간당 수요를 나눈 스폰 수에 곱한다. 7시 코어 지점 합 11567대/시 → 틱당 3대, 배율 2면 6대.
+
+`signalCycleSec`(기본 90)는 200m·400m 정지선이다. 틱 1초. 주기의 앞 절반은 초록, 뒤 절반은 빨강. 빨강에서 선을 넘지 못하면 `signal_waits`만 오른다. 셀 용량 `waits`와는 따로다. 교차로 현시가 아니라 고정 주기 정지선이다.
+
+신호 검증: job 3 주기 20초 → `signal_waits` 3. job 4 주기 90초, 20틱은 초록 구간이라 `signal_waits` 0.
 
 검증: job 1 배율 1 → baseline run 26 denied 20. job 2 배율 2 → baseline run 28 denied 80. 틱당 스폰 3대가 6대가 되고, 넘치는 3대가 20틱 동안 거절된 것(60)이 더해졌다. 없는 id는 404, ticks=3은 400.
 

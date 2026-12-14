@@ -21,10 +21,13 @@ public class SimWorld {
     private static final double SHORT_TRIP_METERS = 300.0;
     private static final double CELL_METERS = 100.0;
     private static final int MAX_PER_CELL = 20;
+    private static final double[] STOP_LINES_METERS = {200.0, 400.0};
 
     private long nextId = 0;
     private int denied;
     private final AtomicInteger waits = new AtomicInteger();
+    private final AtomicInteger signalWaits = new AtomicInteger();
+    private int simTick;
     private final SimGrid grid;
     private final SimMode mode;
     private final CellSlotGate gate;
@@ -32,6 +35,7 @@ public class SimWorld {
     private final int workers;
     private final ExecutorService pool;
     private final IntentBus intentBus;
+    private final int signalCycleSec;
 
     public SimWorld(SimMode mode, CellSlotGate gate, String runKey) {
         this(mode, gate, runKey, 1, NoopIntentBus.INSTANCE);
@@ -42,6 +46,16 @@ public class SimWorld {
     }
 
     public SimWorld(SimMode mode, CellSlotGate gate, String runKey, int workers, IntentBus intentBus) {
+        this(mode, gate, runKey, workers, intentBus, 90);
+    }
+
+    public SimWorld(
+            SimMode mode,
+            CellSlotGate gate,
+            String runKey,
+            int workers,
+            IntentBus intentBus,
+            int signalCycleSec) {
         this.mode = mode;
         this.grid = new SimGrid(CELL_METERS, TRIP_LENGTH_METERS);
         this.runKey = runKey;
@@ -49,6 +63,7 @@ public class SimWorld {
         this.workers = Math.max(1, workers);
         this.pool = this.workers == 1 ? null : Executors.newFixedThreadPool(this.workers);
         this.intentBus = intentBus;
+        this.signalCycleSec = signalCycleSec;
     }
 
     public void close() {
@@ -95,6 +110,23 @@ public class SimWorld {
             }
             return false;
         });
+        simTick++;
+    }
+
+    private boolean heldByRed(double fromPos, double nextPos) {
+        if (signalCycleSec <= 0) {
+            return false;
+        }
+        int green = Math.max(1, signalCycleSec / 2);
+        if (simTick % signalCycleSec < green) {
+            return false;
+        }
+        for (double line : STOP_LINES_METERS) {
+            if (fromPos < line && nextPos >= line) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void moveRange(int fromIndex, int toIndex) {
@@ -104,7 +136,10 @@ public class SimWorld {
             int from = grid.cellIndex(old.positionMeters());
             int to = grid.cellIndex(nextPos);
             double newPos;
-            if (to != from) {
+            if (heldByRed(old.positionMeters(), nextPos)) {
+                newPos = old.positionMeters();
+                signalWaits.incrementAndGet();
+            } else if (to != from) {
                 if (!gate.tryEnter(runKey, to, MAX_PER_CELL)) {
                     newPos = old.positionMeters();
                     waits.incrementAndGet();
@@ -159,6 +194,10 @@ public class SimWorld {
 
     public int waitCount() {
         return waits.get();
+    }
+
+    public int signalWaitCount() {
+        return signalWaits.get();
     }
 
     public int[] occupancy() {

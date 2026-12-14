@@ -65,6 +65,10 @@ public class SimRunner {
     }
 
     public long run(long profileId, SimMode mode, int ticks, double demandScale) {
+        return run(profileId, mode, ticks, demandScale, 90);
+    }
+
+    public long run(long profileId, SimMode mode, int ticks, double demandScale, int signalCycleSec) {
         Long runId = jdbcTemplate.queryForObject(
             INSERT_RUN_SQL,
             Long.class,
@@ -76,7 +80,7 @@ public class SimRunner {
             DemandSchedule schedule = 
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
             String runKey = "sim:" + runId;
-            SimWorld world = new SimWorld(mode, gate, runKey, workers, intentBus);
+            SimWorld world = new SimWorld(mode, gate, runKey, workers, intentBus, signalCycleSec);
         
         long loopStarted = System.nanoTime();
         int doneTicks = 0;
@@ -109,8 +113,15 @@ public class SimRunner {
             log.info("sim_run {} waits={}", runId, world.waitCount());
             int intents = intentBus.published(runKey);
             log.info("sim_run {} intents={}", runId, intents);
+            log.info("sim_run {} signalWaits={}", runId, world.signalWaitCount());
 
-            finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount(), intents);
+            finalizer.complete(
+                    runId,
+                    ticks,
+                    world.deniedCount(),
+                    world.waitCount(),
+                    intents,
+                    world.signalWaitCount());
         } catch (RuntimeException e) {
             jdbcTemplate.update(
                 COMPLETE_RUN_SQL,
@@ -126,7 +137,9 @@ public class SimRunner {
             gate.clear(runKey);
         }
 
-        log.info("sim_run {} completed: mode={}, ticks={}, demandScale={}", runId, mode, ticks, demandScale);
+        log.info(
+                "sim_run {} completed: mode={}, ticks={}, demandScale={}, signalCycleSec={}",
+                runId, mode, ticks, demandScale, signalCycleSec);
         return runId;
     }
     

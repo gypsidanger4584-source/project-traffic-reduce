@@ -85,16 +85,17 @@ public class ScenarioJobService {
 
     private void execute(long id) {
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT profile_id, ticks, demand_scale FROM scenario_job WHERE id = ?", id);
+                "SELECT profile_id, ticks, demand_scale, signal_cycle_sec FROM scenario_job WHERE id = ?", id);
         long profileId = ((Number) row.get("profile_id")).longValue();
         int ticks = ((Number) row.get("ticks")).intValue();
         double demandScale = ((Number) row.get("demand_scale")).doubleValue();
+        int signalCycleSec = ((Number) row.get("signal_cycle_sec")).intValue();
         jdbc.update("UPDATE scenario_job SET status = 'RUNNING' WHERE id = ?", id);
         Long baselineId = null;
         Long coopId = null;
         try {
-            baselineId = simRunner.run(profileId, SimMode.BASELINE, ticks, demandScale);
-            coopId = simRunner.run(profileId, SimMode.COOP, ticks, demandScale);
+            baselineId = simRunner.run(profileId, SimMode.BASELINE, ticks, demandScale, signalCycleSec);
+            coopId = simRunner.run(profileId, SimMode.COOP, ticks, demandScale, signalCycleSec);
             jdbc.update("""
                     UPDATE scenario_job
                     SET status = 'DONE', baseline_run_id = ?, coop_run_id = ?, finished_at = ?
