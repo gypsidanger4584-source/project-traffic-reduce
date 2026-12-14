@@ -56,6 +56,13 @@ docker compose up -d
 
 수치는 로컬 PC·짧은 틱 수 기준. 재현용 참고만. 목표 TPS는 TBD.
 
+## Redis
+
+- key prefix: `ptr:sim:{runId}:cell:{n}` (셀 점유 카운터, 락 아님. 용량까지 여러 대)
+- `ptr.grid.gate=redis` (기본, `application.yml`). H2 `local` 프로필은 `memory`
+- 진입은 Lua로 원자적 증가. 키 TTL 3600초(프로세스 죽으면 청소). 정상 종료는 `clear`
+- run 19: Redis 게이트로 5틱 `COMPLETED`. 종료 후 `ptr:sim:19:*` 키 없음 (검증됨)
+
 ## Redis key prefix
 
 `ptr:sim:{runId}:…`

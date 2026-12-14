@@ -29,6 +29,8 @@ management:
 
 ptr:
   redis-key-prefix: "ptr:"
+  grid:
+    gate: redis
   detectors:
     core: [D-35, D-38, D-34, D-37, B-17]
     exit-sink: [B-11, B-16]

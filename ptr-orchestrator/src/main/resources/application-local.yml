@@ -1,3 +1,7 @@
+ptr:
+  grid:
+    gate: memory
+
 spring:
   datasource:
     url: jdbc:h2:mem:ptr;MODE=PostgreSQL;DB_CLOSE_DELAY=-1

@@ -2,11 +2,11 @@ package com.ptr.grid;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnMissingBean(name = "redisCellSlotGate")
+@ConditionalOnProperty(name = "ptr.grid.gate", havingValue = "memory", matchIfMissing = true)
 public class InMemoryCellSlotGate implements CellSlotGate {
 
     private final ConcurrentHashMap<String, AtomicInteger> counts = new ConcurrentHashMap<>();
