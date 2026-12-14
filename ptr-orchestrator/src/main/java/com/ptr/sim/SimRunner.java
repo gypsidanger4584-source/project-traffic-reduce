@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import com.ptr.grid.CellSlotGate;
@@ -40,12 +41,19 @@ public class SimRunner {
     private static final int SIM_HOURS = 7;
     
     private final List<String> coreDetectorCodes;
+    private final int workers;
 
-    public SimRunner(JdbcTemplate jdbcTemplate, DetectorsProperties detectors, CellSlotGate gate, SimRunFinalizer finalizer) {
+    public SimRunner(
+            JdbcTemplate jdbcTemplate,
+            DetectorsProperties detectors,
+            CellSlotGate gate,
+            SimRunFinalizer finalizer,
+            @Value("${ptr.sim.workers:1}") int workers) {
         this.jdbcTemplate = jdbcTemplate;
         this.coreDetectorCodes = detectors.core();
         this.gate = gate;
         this.finalizer = finalizer;
+        this.workers = Math.max(1, workers);
     }
 
     public long run(long profileId, SimMode mode, int ticks){
@@ -60,7 +68,7 @@ public class SimRunner {
             DemandSchedule schedule = 
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
             String runKey = "sim:" + runId;
-            SimWorld world = new SimWorld(mode, gate, runKey);
+            SimWorld world = new SimWorld(mode, gate, runKey, workers);
         
         long loopStarted = System.nanoTime();
         int doneTicks = 0;
@@ -84,8 +92,8 @@ public class SimRunner {
             long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
             double tps = ticks / Math.max(wallMs / 1000.0,0.001);
             log.info(
-                "sim_run {} perf: wallMs={}, ticksPerSec={}",
-                runId,wallMs,String.format("%.1f",tps));
+                "sim_run {} perf: wallMs={}, ticksPerSec={}, workers={}",
+                runId, wallMs, String.format("%.1f", tps), workers);
             log.info(
                 "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
             log.info("sim_run {} denied={}", runId, world.deniedCount());
@@ -102,6 +110,7 @@ public class SimRunner {
             log.error("sim_run {} failed after {} ticks", runId, doneTicks, e);
             throw e;
         } finally {
+            world.close();
             gate.clear(runKey);
         }
 

@@ -56,6 +56,17 @@ docker compose up -d
 
 수치는 로컬 PC·짧은 틱 수 기준. 재현용 참고만. 목표 TPS는 TBD.
 
+## P3 워커 (Redis 게이트, BASELINE, ticks=20)
+
+차량 목록을 인덱스로 나눠 워커가 동시에 `tryEnter`. 셀 상한은 Redis Lua가 지킴.
+
+| run | workers | wallMs | ticks/sec |
+|-----|---------|--------|-----------|
+| 20 | 1 | 813 | 24.6 |
+| 21 | 2 | 836 | 23.9 |
+
+같은 20틱인데 P2 인메모리(run 18, 90ms)보다 느리다. 셀 이동마다 Redis 왕복. 이 차량 수에서는 워커 2가 이득 없음. 속도 향상으로 쓰지 말 것.
+
 ## Redis
 
 - key prefix: `ptr:sim:{runId}:cell:{n}` (셀 점유 카운터, 락 아님. 용량까지 여러 대)

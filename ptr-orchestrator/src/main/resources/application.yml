@@ -39,6 +39,7 @@ ptr:
     profile-id: 1
     mode: BASELINE
     ticks: 100
+    workers: 2
   etl:
     topis-dir: "C:\\Users\\ryudw\\OneDrive\\바탕 화면\\project etc\\25년도 교통량"
     load-master-on-startup: false

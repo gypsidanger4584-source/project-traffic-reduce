@@ -1,6 +1,11 @@
 package com.ptr.sim;
 
 import java.util.ArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.ptr.domain.SimMode;
 import com.ptr.grid.CellSlotGate;
 import java.util.List;
@@ -16,40 +21,63 @@ public class SimWorld {
 
     private long nextId = 0;
     private int denied;
-    private int waits;
+    private final AtomicInteger waits = new AtomicInteger();
     private final SimGrid grid;
     private final SimMode mode;
     private final CellSlotGate gate;
     private final String runKey;
+    private final int workers;
+    private final ExecutorService pool;
 
     public SimWorld(SimMode mode, CellSlotGate gate, String runKey) {
+        this(mode, gate, runKey, 1);
+    }
+
+    public SimWorld(SimMode mode, CellSlotGate gate, String runKey, int workers) {
         this.mode = mode;
         this.grid = new SimGrid(CELL_METERS, TRIP_LENGTH_METERS);
         this.runKey = runKey;
         this.gate = gate;
+        this.workers = Math.max(1, workers);
+        this.pool = this.workers == 1 ? null : Executors.newFixedThreadPool(this.workers);
+    }
+
+    public void close() {
+        if (pool != null) {
+            pool.shutdown();
+        }
     }
 
     public void tick() {
-        for (int i = 0; i < vehicles.size(); i++) {
-            SimVehicle old = vehicles.get(i);
-            double nextPos = old.positionMeters() + STEP_METERS;
-            int from = grid.cellIndex(old.positionMeters());
-            int to = grid.cellIndex(nextPos);
-            double newPos;
-            if (to != from) {
-                if (!gate.tryEnter(runKey, to, MAX_PER_CELL)) {
-                    newPos = old.positionMeters();
-                    waits++;
-                } else {
-                    gate.leave(runKey, from);
-                    newPos = nextPos;
+        int n = vehicles.size();
+        int poolSize = Math.min(workers, n);
+        if (poolSize <= 1) {
+            moveRange(0, n);
+        } else {
+            int chunk = (n + poolSize - 1) / poolSize;
+            List<Future<?>> jobs = new ArrayList<>();
+            for (int w = 0; w < poolSize; w++) {
+                int from = w * chunk;
+                int to = Math.min(n, from + chunk);
+                if (from >= n) {
+                    break;
                 }
-            } else {
-                newPos = nextPos;
+                jobs.add(pool.submit(() -> moveRange(from, to)));
             }
-            vehicles.set(
-                    i,
-                    new SimVehicle(old.id(), newPos, old.destMeters()));
+            for (Future<?> job : jobs) {
+                try {
+                    job.get();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    if (cause instanceof RuntimeException re) {
+                        throw re;
+                    }
+                    throw new IllegalStateException(cause);
+                }
+            }
         }
         vehicles.removeIf(v -> {
             if(v.positionMeters() >= v.destMeters()) {
@@ -58,6 +86,28 @@ public class SimWorld {
             }
             return false;
         });
+    }
+
+    private void moveRange(int fromIndex, int toIndex) {
+        for (int i = fromIndex; i < toIndex; i++) {
+            SimVehicle old = vehicles.get(i);
+            double nextPos = old.positionMeters() + STEP_METERS;
+            int from = grid.cellIndex(old.positionMeters());
+            int to = grid.cellIndex(nextPos);
+            double newPos;
+            if (to != from) {
+                if (!gate.tryEnter(runKey, to, MAX_PER_CELL)) {
+                    newPos = old.positionMeters();
+                    waits.incrementAndGet();
+                } else {
+                    gate.leave(runKey, from);
+                    newPos = nextPos;
+                }
+            } else {
+                newPos = nextPos;
+            }
+            vehicles.set(i, new SimVehicle(old.id(), newPos, old.destMeters()));
+        }
     }
 
     public void spawn(int count) {
@@ -90,7 +140,7 @@ public class SimWorld {
     }
 
     public int waitCount() {
-        return waits;
+        return waits.get();
     }
 
     public int[] occupancy() {

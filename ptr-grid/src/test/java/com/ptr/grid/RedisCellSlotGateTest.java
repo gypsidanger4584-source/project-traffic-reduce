@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -49,6 +55,31 @@ class RedisCellSlotGateTest {
 
         gate.clear(run);
         assertTrue(gate.tryEnter(run, 0, 20));
+        gate.clear(run);
+    }
+
+    @Test
+    void concurrentEnterStopsAtCapacity() throws Exception {
+        String run = "sim:race";
+        gate.clear(run);
+        int threads = 4;
+        AtomicInteger entered = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> jobs = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            jobs.add(pool.submit(() -> {
+                for (int i = 0; i < 20; i++) {
+                    if (gate.tryEnter(run, 1, 20)) {
+                        entered.incrementAndGet();
+                    }
+                }
+            }));
+        }
+        for (Future<?> job : jobs) {
+            job.get();
+        }
+        pool.shutdown();
+        assertEquals(20, entered.get());
         gate.clear(run);
     }
 }

@@ -1,6 +1,7 @@
 package com.ptr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.ptr.domain.SimMode;
 import com.ptr.grid.InMemoryCellSlotGate;
@@ -50,5 +51,22 @@ class SimWorldGateTest {
         for (int i = 0; i < 10; i++) world.tick();
         assertEquals(1, world.vehicleCount());
         assertEquals(1,world.waitCount());
+    }
+
+    @Test
+    void twoWorkersStayWithinCellCap() {
+        InMemoryCellSlotGate gate = new InMemoryCellSlotGate();
+        SimWorld world = new SimWorld(SimMode.BASELINE, gate, "sim:w2", 2);
+        try {
+            for (int t = 0; t < 40; t++) {
+                world.spawn(6);
+                world.tick();
+                for (int count : world.occupancy()) {
+                    assertTrue(count <= 20);
+                }
+            }
+        } finally {
+            world.close();
+        }
     }
 }
