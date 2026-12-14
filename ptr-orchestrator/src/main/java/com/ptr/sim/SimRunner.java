@@ -60,7 +60,11 @@ public class SimRunner {
         this.workers = Math.max(1, workers);
     }
 
-    public long run(long profileId, SimMode mode, int ticks){
+    public long run(long profileId, SimMode mode, int ticks) {
+        return run(profileId, mode, ticks, 1.0);
+    }
+
+    public long run(long profileId, SimMode mode, int ticks, double demandScale) {
         Long runId = jdbcTemplate.queryForObject(
             INSERT_RUN_SQL,
             Long.class,
@@ -79,7 +83,8 @@ public class SimRunner {
         try {
             for(int tick = 0; tick < ticks; tick++){
                 long started = System.nanoTime();
-                world.spawn(schedule.spawnPerTick(SIM_HOURS));
+                int spawn = (int) Math.floor(schedule.spawnPerTick(SIM_HOURS) * demandScale);
+                world.spawn(spawn);
                 world.tick();
                 int vehicleCount = world.vehicleCount();
                 long elapsedNanos = System.nanoTime() - started;
@@ -121,7 +126,7 @@ public class SimRunner {
             gate.clear(runKey);
         }
 
-        log.info("sim_run {} completed: mode={}, ticks={}", runId,mode,ticks);
+        log.info("sim_run {} completed: mode={}, ticks={}, demandScale={}", runId, mode, ticks, demandScale);
         return runId;
     }
     
