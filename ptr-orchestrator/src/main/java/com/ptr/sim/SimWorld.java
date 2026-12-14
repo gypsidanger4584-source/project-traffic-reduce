@@ -158,9 +158,9 @@ public class SimWorld {
     }
 
     public void spawn(int count) {
-        int peakIntents = 0;
+        int farIntents = 0;
         if (mode == SimMode.COOP) {
-            peakIntents = intentBus.peakCount(runKey);
+            farIntents = intentBus.countToward(runKey, 3) + intentBus.countToward(runKey, 4);
         }
         for (int i = 0; i < count; i++) {
             if (!gate.tryEnter(runKey, 0, MAX_PER_CELL)) {
@@ -173,7 +173,7 @@ public class SimWorld {
                 int[] occ = occupancy();
                 boolean longBusy = occ[3] >= MAX_PER_CELL
                         || occ[4] >= MAX_PER_CELL
-                        || peakIntents >= MAX_PER_CELL;
+                        || farIntents >= MAX_PER_CELL;
                 dest = longBusy ? SHORT_TRIP_METERS : TRIP_LENGTH_METERS;
             } else {
                 dest = (nextId % 2 == 0)
