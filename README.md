@@ -37,11 +37,24 @@ docker compose up -d
 # 빌드
 ./gradlew build
 
-# 앱 (DB·Redis 없이 스모크는 local 프로필)
-./gradlew :ptr-orchestrator:bootRun --args='--spring.profiles.active=local'
+# 시뮬 (Docker Postgres/Redis). PowerShell은 큰따옴표 사용
+./gradlew :ptr-orchestrator:bootRun --args="--ptr.sim.run-on-startup=true --ptr.sim.ticks=20"
+
+# H2 스모크만 (Flyway V1의 hour 컬럼이 H2에서 깨질 수 있음 — 시뮬 검증용 아님)
+./gradlew :ptr-orchestrator:bootRun --args="--spring.profiles.active=local"
 ```
 
 원본 TOPIS xlsx는 레포 밖 OneDrive 경로를 쓰고, 대용량 엑셀은 커밋하지 않는다.
+
+## P2 측정 (단일 프로세스, BASELINE, ticks=20)
+
+| run | wallMs | ticks/sec | 비고 |
+|-----|--------|-----------|------|
+| 13 | 47 | 425.5 | 게이트+메트릭 이전 측정 |
+| 15 | 81 | 246.9 | Finalizer 도입 후 |
+| 18 | 90 | 222.2 | complete()를 try 안으로 이동 후 |
+
+수치는 로컬 PC·짧은 틱 수 기준. 재현용 참고만. 목표 TPS는 TBD.
 
 ## Redis key prefix
 

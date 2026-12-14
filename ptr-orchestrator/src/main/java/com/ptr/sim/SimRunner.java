@@ -33,11 +33,6 @@ public class SimRunner {
             WHERE id = ?
             """;
 
-    private static final String INSERT_METRIC_SQL = """
-            INSERT INTO run_metric (run_id, metric_key, metric_value)
-            VALUES (?, ?, ?)
-            """;
-
     private final JdbcTemplate jdbcTemplate;
     private final CellSlotGate gate;
     private final SimRunFinalizer finalizer;
@@ -85,6 +80,18 @@ public class SimRunner {
                     runId, tick, tick, vehicleCount,durationMs);
                 doneTicks = tick + 1;
             }
+
+            long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
+            double tps = ticks / Math.max(wallMs / 1000.0,0.001);
+            log.info(
+                "sim_run {} perf: wallMs={}, ticksPerSec={}",
+                runId,wallMs,String.format("%.1f",tps));
+            log.info(
+                "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
+            log.info("sim_run {} denied={}", runId, world.deniedCount());
+            log.info("sim_run {} waits={}", runId, world.waitCount());
+
+            finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount());
         } catch (RuntimeException e) {
             jdbcTemplate.update(
                 COMPLETE_RUN_SQL,
@@ -97,19 +104,6 @@ public class SimRunner {
         } finally {
             gate.clear(runKey);
         }
-
-
-        long wallMs = (System.nanoTime() - loopStarted) / 1_000_000L;
-        double tps = ticks / Math.max(wallMs / 1000.0,0.001);
-        log.info(
-            "sim_run {} perf: wallMs={}, ticksPerSec={}",
-            runId,wallMs,String.format("%.1f",tps));
-        log.info(
-            "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
-        log.info("sim_run {} denied={}", runId, world.deniedCount());
-        log.info("sim_run {} waits={}", runId, world.waitCount());
-
-        finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount());
 
         log.info("sim_run {} completed: mode={}, ticks={}", runId,mode,ticks);
         return runId;
