@@ -38,6 +38,7 @@ class RedisIntentBusTest {
         bus.publish(run, new VehicleIntent(3, 1));
         assertEquals(3, bus.published(run));
         assertEquals(2, bus.countToward(run, 3));
+        assertEquals(2, bus.peakCount(run));
         bus.clear(run);
         assertEquals(0, bus.published(run));
     }

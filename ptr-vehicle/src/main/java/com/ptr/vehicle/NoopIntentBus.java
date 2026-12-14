@@ -14,6 +14,11 @@ public final class NoopIntentBus implements IntentBus {
     }
 
     @Override
+    public int peakCount(String runKey) {
+        return 0;
+    }
+
+    @Override
     public int published(String runKey) {
         return 0;
     }

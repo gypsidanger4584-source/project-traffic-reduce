@@ -30,6 +30,25 @@ public class InMemoryIntentBus implements IntentBus {
     }
 
     @Override
+    public int peakCount(String runKey) {
+        int[] counts = new int[8];
+        int peak = 0;
+        for (VehicleIntent intent : messages(runKey)) {
+            int cell = intent.toCell();
+            if (cell < 0) {
+                continue;
+            }
+            if (cell >= counts.length) {
+                peak = Math.max(peak, 1);
+                continue;
+            }
+            counts[cell]++;
+            peak = Math.max(peak, counts[cell]);
+        }
+        return peak;
+    }
+
+    @Override
     public int published(String runKey) {
         return messages(runKey).size();
     }

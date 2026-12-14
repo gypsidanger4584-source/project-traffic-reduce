@@ -97,4 +97,20 @@ class SimWorldGateTest {
         assertEquals(1, bus.countToward("sim:intent", 1));
         world.close();
     }
+
+    @Test
+    void coopShortensTripWhenOneCellHasTwentyIntents() {
+        InMemoryIntentBus bus = new InMemoryIntentBus();
+        for (int i = 0; i < 20; i++) {
+            bus.publish("sim:short", new com.ptr.vehicle.VehicleIntent(i, 1));
+        }
+        SimWorld world = new SimWorld(
+                SimMode.COOP, new InMemoryCellSlotGate(), "sim:short", 1, bus);
+        world.spawn(1);
+        for (int i = 0; i < 30; i++) {
+            world.tick();
+        }
+        assertEquals(0, world.vehicleCount());
+        world.close();
+    }
 }

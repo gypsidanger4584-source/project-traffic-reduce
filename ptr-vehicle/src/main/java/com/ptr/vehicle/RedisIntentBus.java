@@ -58,6 +58,23 @@ public class RedisIntentBus implements IntentBus {
     }
 
     @Override
+    public int peakCount(String runKey) {
+        List<MapRecord<String, Object, Object>> rows = redis.opsForStream()
+                .range(streamKey(runKey), Range.unbounded());
+        if (rows == null || rows.isEmpty()) {
+            return 0;
+        }
+        java.util.HashMap<String, Integer> counts = new java.util.HashMap<>();
+        int peak = 0;
+        for (MapRecord<String, Object, Object> row : rows) {
+            String cell = String.valueOf(row.getValue().get("toCell"));
+            int n = counts.merge(cell, 1, Integer::sum);
+            peak = Math.max(peak, n);
+        }
+        return peak;
+    }
+
+    @Override
     public int published(String runKey) {
         Long size = redis.opsForStream().size(streamKey(runKey));
         return size == null ? 0 : size.intValue();
