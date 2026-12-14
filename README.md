@@ -67,6 +67,17 @@ docker compose up -d
 
 같은 20틱인데 P2 인메모리(run 18, 90ms)보다 느리다. 셀 이동마다 Redis 왕복. 이 차량 수에서는 워커 2가 이득 없음. 속도 향상으로 쓰지 말 것.
 
+## COOP 의도 (Redis Stream)
+
+키 `ptr:sim:{runId}:intent`. 셀 진입이 거절될 때만 `XADD` (vehicleId, toCell). 스폰은 셀 3·4로 향하는 메시지가 20개 이상이면 목적지를 300m로 줄인다. BASELINE은 스트림에 안 쓴다. 종료 시 스트림 삭제.
+
+| run | mode | denied | waits | intents | wallMs |
+|-----|------|--------|-------|---------|--------|
+| 22 | BASELINE | 20 | 2 | 0 | 801 |
+| 23 | COOP | 20 | 1 | 1 | 802 |
+
+ticks=20이라 먼 셀 의도 압력이 목적지 선택까지 안 갔다. waits 차이는 워커 경합으로도 난다. 교통 개선 근거로 쓰지 말 것.
+
 ## Redis
 
 - key prefix: `ptr:sim:{runId}:cell:{n}` (셀 점유 카운터, 락 아님. 용량까지 여러 대)

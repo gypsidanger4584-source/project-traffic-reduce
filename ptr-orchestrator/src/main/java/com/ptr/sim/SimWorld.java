@@ -8,6 +8,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.ptr.domain.SimMode;
 import com.ptr.grid.CellSlotGate;
+import com.ptr.vehicle.IntentBus;
+import com.ptr.vehicle.NoopIntentBus;
+import com.ptr.vehicle.VehicleIntent;
 import java.util.List;
 
 public class SimWorld {
@@ -28,18 +31,24 @@ public class SimWorld {
     private final String runKey;
     private final int workers;
     private final ExecutorService pool;
+    private final IntentBus intentBus;
 
     public SimWorld(SimMode mode, CellSlotGate gate, String runKey) {
-        this(mode, gate, runKey, 1);
+        this(mode, gate, runKey, 1, NoopIntentBus.INSTANCE);
     }
 
     public SimWorld(SimMode mode, CellSlotGate gate, String runKey, int workers) {
+        this(mode, gate, runKey, workers, NoopIntentBus.INSTANCE);
+    }
+
+    public SimWorld(SimMode mode, CellSlotGate gate, String runKey, int workers, IntentBus intentBus) {
         this.mode = mode;
         this.grid = new SimGrid(CELL_METERS, TRIP_LENGTH_METERS);
         this.runKey = runKey;
         this.gate = gate;
         this.workers = Math.max(1, workers);
         this.pool = this.workers == 1 ? null : Executors.newFixedThreadPool(this.workers);
+        this.intentBus = intentBus;
     }
 
     public void close() {
@@ -99,6 +108,9 @@ public class SimWorld {
                 if (!gate.tryEnter(runKey, to, MAX_PER_CELL)) {
                     newPos = old.positionMeters();
                     waits.incrementAndGet();
+                    if (mode == SimMode.COOP) {
+                        intentBus.publish(runKey, new VehicleIntent(old.id(), to));
+                    }
                 } else {
                     gate.leave(runKey, from);
                     newPos = nextPos;
@@ -111,6 +123,10 @@ public class SimWorld {
     }
 
     public void spawn(int count) {
+        int farPressure = 0;
+        if (mode == SimMode.COOP) {
+            farPressure = intentBus.countToward(runKey, 3) + intentBus.countToward(runKey, 4);
+        }
         for (int i = 0; i < count; i++) {
             if (!gate.tryEnter(runKey, 0, MAX_PER_CELL)) {
                 denied += (count - i);
@@ -120,7 +136,9 @@ public class SimWorld {
             double dest;
             if (mode == SimMode.COOP) {
                 int[] occ = occupancy();
-                boolean longBusy = occ[3] >= MAX_PER_CELL || occ[4] >= MAX_PER_CELL;
+                boolean longBusy = occ[3] >= MAX_PER_CELL
+                        || occ[4] >= MAX_PER_CELL
+                        || farPressure >= MAX_PER_CELL;
                 dest = longBusy ? SHORT_TRIP_METERS : TRIP_LENGTH_METERS;
             } else {
                 dest = (nextId % 2 == 0)

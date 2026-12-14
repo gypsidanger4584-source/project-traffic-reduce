@@ -7,6 +7,7 @@ import com.ptr.domain.SimMode;
 import com.ptr.grid.InMemoryCellSlotGate;
 import com.ptr.sim.SimWorld;
 import com.ptr.grid.CellSlotGate;
+import com.ptr.vehicle.InMemoryIntentBus;
 
 import org.junit.jupiter.api.Test;
 
@@ -68,5 +69,32 @@ class SimWorldGateTest {
         } finally {
             world.close();
         }
+    }
+
+    @Test
+    void coopPublishesIntentWhenMoveBlocked() {
+        CellSlotGate gate = new CellSlotGate() {
+            @Override
+            public boolean tryEnter(String runKey, int cell, int capacity) {
+                return cell == 0;
+            }
+
+            @Override
+            public void leave(String runKey, int cell) {
+            }
+
+            @Override
+            public void clear(String runKey) {
+            }
+        };
+        InMemoryIntentBus bus = new InMemoryIntentBus();
+        SimWorld world = new SimWorld(SimMode.COOP, gate, "sim:intent", 1, bus);
+        world.spawn(1);
+        for (int i = 0; i < 10; i++) {
+            world.tick();
+        }
+        assertEquals(1, bus.published("sim:intent"));
+        assertEquals(1, bus.countToward("sim:intent", 1));
+        world.close();
     }
 }

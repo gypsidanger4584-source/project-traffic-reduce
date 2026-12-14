@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import com.ptr.grid.CellSlotGate;
+import com.ptr.vehicle.IntentBus;
 
 @Service
 public class SimRunner {
@@ -37,6 +38,7 @@ public class SimRunner {
     private final JdbcTemplate jdbcTemplate;
     private final CellSlotGate gate;
     private final SimRunFinalizer finalizer;
+    private final IntentBus intentBus;
 
     private static final int SIM_HOURS = 7;
     
@@ -48,11 +50,13 @@ public class SimRunner {
             DetectorsProperties detectors,
             CellSlotGate gate,
             SimRunFinalizer finalizer,
+            IntentBus intentBus,
             @Value("${ptr.sim.workers:1}") int workers) {
         this.jdbcTemplate = jdbcTemplate;
         this.coreDetectorCodes = detectors.core();
         this.gate = gate;
         this.finalizer = finalizer;
+        this.intentBus = intentBus;
         this.workers = Math.max(1, workers);
     }
 
@@ -68,7 +72,7 @@ public class SimRunner {
             DemandSchedule schedule = 
                 DemandSchedule.load(jdbcTemplate, profileId, coreDetectorCodes);
             String runKey = "sim:" + runId;
-            SimWorld world = new SimWorld(mode, gate, runKey, workers);
+            SimWorld world = new SimWorld(mode, gate, runKey, workers, intentBus);
         
         long loopStarted = System.nanoTime();
         int doneTicks = 0;
@@ -98,8 +102,10 @@ public class SimRunner {
                 "sim_run {} occupancy={}", runId, java.util.Arrays.toString(world.occupancy()));
             log.info("sim_run {} denied={}", runId, world.deniedCount());
             log.info("sim_run {} waits={}", runId, world.waitCount());
+            int intents = intentBus.published(runKey);
+            log.info("sim_run {} intents={}", runId, intents);
 
-            finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount());
+            finalizer.complete(runId, ticks, world.deniedCount(), world.waitCount(), intents);
         } catch (RuntimeException e) {
             jdbcTemplate.update(
                 COMPLETE_RUN_SQL,
@@ -111,6 +117,7 @@ public class SimRunner {
             throw e;
         } finally {
             world.close();
+            intentBus.clear(runKey);
             gate.clear(runKey);
         }
 
