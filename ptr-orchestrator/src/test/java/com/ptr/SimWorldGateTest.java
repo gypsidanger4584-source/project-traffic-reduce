@@ -28,11 +28,12 @@ class SimWorldGateTest {
         InMemoryCellSlotGate gate = new InMemoryCellSlotGate();
         SimWorld world = new SimWorld(SimMode.BASELINE, gate, "sim:leave");
         world.spawn(20);
-        for(int i = 0; i < 10; i++){
+        for (int i = 0; i < 30; i++) {
             world.tick();
         }
         world.spawn(5);
-        assertEquals(25, world.vehicleCount());
+        // Odd ids end at 300m, the same point they leave the first cell, so 10 of 20 are gone.
+        assertEquals(15, world.vehicleCount());
         assertEquals(0, world.deniedCount());
     }
 
@@ -50,7 +51,7 @@ class SimWorldGateTest {
         };
         SimWorld world = new SimWorld(SimMode.BASELINE, gate,"sim:wait");
         world.spawn(1);
-        for (int i = 0; i < 10; i++) world.tick();
+        for (int i = 0; i < 30; i++) world.tick();
         assertEquals(1, world.vehicleCount());
         assertEquals(1,world.waitCount());
     }
@@ -91,7 +92,7 @@ class SimWorldGateTest {
         InMemoryIntentBus bus = new InMemoryIntentBus();
         SimWorld world = new SimWorld(SimMode.COOP, gate, "sim:intent", 1, bus);
         world.spawn(1);
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             world.tick();
         }
         assertEquals(1, bus.published("sim:intent"));

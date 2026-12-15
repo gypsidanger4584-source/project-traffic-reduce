@@ -1,15 +1,16 @@
 # Rebuild the Gangnam-Yangjae OSM approximation.
-# Design box (docs/superpowers/specs/2026-11-24-ptr-design.md section 2.1):
-# north Gangnam Station 37.4979, south Yangjae IC 37.4637,
-# west Banpo-daero, east Eonju-ro. NS ~4.9 km, EW ~4.1 km.
-# Signal locations come from OSM traffic_signals. Cycle is SUMO's fixed 90s, not Seoul plans.
-# tls.discard-simple is off so tagged signals stay in the net.
+# South stays Yangjae. North reaches Olympic-daero (88) at its northmost
+# point in this corridor, 37.534. West covers Sinbanpo-ro. East covers
+# Bongeunsa-ro and Hakdong-ro.
+# OSM tags stay (tls.discard-simple off). T-GIS heads inside the box are snapped on after.
+# If data/raw/signals/cits-inbox.csv exists, hour-17 C-ITS timings overwrite matched programs.
+# That csv is built by filter-cits.py from the Seoul daily zip. It is not downloaded here.
 $ErrorActionPreference = 'Stop'
 
 $south = 37.458
-$west = 126.998
-$north = 37.502
-$east = 127.045
+$west = 126.982
+$north = 37.537
+$east = 127.072
 
 $here = $PSScriptRoot
 $osm = Join-Path $here 'gangnam-yangjae.osm'
@@ -69,6 +70,13 @@ if ($head -notmatch '<osm[\s>]') {
 if ($LASTEXITCODE -ne 0) { throw "netconvert exit $LASTEXITCODE" }
 Remove-Item $queryFile -ErrorAction SilentlyContinue
 $python = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
-& $python (Join-Path $here "add-signals.py")
-if ($LASTEXITCODE -ne 0) { throw "add-signals exit $LASTEXITCODE" }
+& $python (Join-Path $here "load-tgis-signals.py") --apply
+if ($LASTEXITCODE -ne 0) { throw "load-tgis-signals exit $LASTEXITCODE" }
+$cits = Join-Path $here "..\data\raw\signals\cits-inbox.csv"
+if (Test-Path $cits) {
+    & $python (Join-Path $here "apply-cits-timing.py") --apply
+    if ($LASTEXITCODE -ne 0) { throw "apply-cits-timing exit $LASTEXITCODE" }
+}
+& $python (Join-Path $here "apply-bus-lanes.py") --apply
+if ($LASTEXITCODE -ne 0) { throw "apply-bus-lanes exit $LASTEXITCODE" }
 Write-Host "wrote $net"

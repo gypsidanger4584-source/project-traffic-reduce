@@ -19,7 +19,7 @@ public class SimWorld {
     private static final double STEP_METERS = 10.0;
     private static final double TRIP_LENGTH_METERS = 500.0;
     private static final double SHORT_TRIP_METERS = 300.0;
-    private static final double CELL_METERS = 100.0;
+    private static final double CELL_METERS = 300.0;
     private static final int MAX_PER_CELL = 20;
     private static final double[] STOP_LINES_METERS = {200.0, 400.0};
 

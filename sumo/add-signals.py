@@ -1,4 +1,6 @@
-"""Put a traffic light on every real crossing in the net.
+"""Unused. build-net.ps1 now snaps T-GIS heads (load-tgis-signals.py).
+
+Put a traffic light on every real crossing in the net.
 
 Kept: junctions OSM already marked as traffic lights.
 Added: 3 or more incoming roads, and either one arterial
