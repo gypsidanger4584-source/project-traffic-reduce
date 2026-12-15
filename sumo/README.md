@@ -53,4 +53,10 @@ Overpass `overpass.openstreetmap.fr`. OSM 1,190,316 bytes. net.xml 18,461,919 by
 | 평균 timeLoss | 176.66 s |
 | 벽시계 | 0.96 s (real time factor 933.61) |
 
-`vaporized` 비어 있음. 수요 프로파일 배차도 아니고 TraCI도 아니다. 도로가 이어지는지만 본 것. Python은 여전히 Windows Store 스텁.
+`vaporized` 비어 있음. 수요 프로파일 배차도 아니고 TraCI도 아니다. 도로가 이어지는지만 본 것.
+
+창으로 보려면 (출발점 근처로 줌, 스텝당 150 ms):
+
+```powershell
+& "C:\Program Files\SUMO\bin\sumo-gui.exe" -n sumo\gangnam-yangjae.net.xml -r sumo\smoke.rou.xml -g sumo\gangnam-view.xml --start --delay 150 --window-size 1280,800
+```
