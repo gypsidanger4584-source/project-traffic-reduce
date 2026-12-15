@@ -21,7 +21,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File sumo\build-net.ps1
 
 위도차 0.044° ≈ 4.9 km, 경도차 0.047° ≈ 4.1 km (위도 37.48° 기준 환산). 도로 연장 실측 아님.
 
-도로 종류: motorway~residential, living_street. 보도 제외. 신호는 OSM에 잡힌 교차로만, 주기 `--tls.cycle.time 90` (내부 시뮬 기본과 같은 고정값). 서울시 현시 아님.
+도로 종류: motorway~residential, living_street. 보도 제외. 신호 위치는 OSM `traffic_signals` 태그다. 가까운 노드는 교차로 하나(`tls.join`)로 묶는다. `tls.discard-simple`은 꺼 두어 태그된 신호를 남긴다. 주기는 `--tls.cycle.time 90` 고정. 서울시 현시 아님.
+
+2026-12-15 재생성: OSM 신호 태그 157개, `tlLogic` 69개, `type=traffic_light` 교차로 88개. 이전 넷은 `discard-simple` 때문에 `tlLogic` 24개였다.
 
 산출물 `gangnam-yangjae.osm`, `gangnam-yangjae.net.xml`은 gitignore.
 
@@ -34,7 +36,7 @@ Overpass `overpass.openstreetmap.fr`. OSM 1,190,316 bytes. net.xml 18,461,919 by
 | edge (내부 제외) | 5565 |
 | internal edge | 21263 |
 | junction | 6737 |
-| tlLogic | 24 |
+| tlLogic | 69 |
 | 이름 히트 강남대로 / 언주로 / 반포대로 / 남부순환로 / 양재대로 | 561 / 49 / 425 / 430 / 82 |
 
 `sumo -n gangnam-yangjae.net.xml --end 1` 로드 1407 ms, 1초에서 종료, 차량 0, exit 0.
@@ -54,6 +56,8 @@ Overpass `overpass.openstreetmap.fr`. OSM 1,190,316 bytes. net.xml 18,461,919 by
 | 벽시계 | 0.96 s (real time factor 933.61) |
 
 `vaporized` 비어 있음. 수요 프로파일 배차도 아니고 TraCI도 아니다. 도로가 이어지는지만 본 것.
+
+신호를 69개로 늘린 넷에서 같은 10대를 다시 돌렸다. 경로 4587.15 m, 평균 속도 6.95 m/s, 통행시간 660.90 s, 대기 249.20 s, 10대 모두 도착, 벽시계 0.67 s. 신호 24개 넷의 510.50 s보다 길다. 수요 런이 아니다.
 
 ## 2026-12-15 7시 수요 1시간
 

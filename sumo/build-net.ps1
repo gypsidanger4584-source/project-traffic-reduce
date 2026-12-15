@@ -2,7 +2,8 @@
 # Design box (docs/superpowers/specs/2026-11-24-ptr-design.md section 2.1):
 # north Gangnam Station 37.4979, south Yangjae IC 37.4637,
 # west Banpo-daero, east Eonju-ro. NS ~4.9 km, EW ~4.1 km.
-# Signals are SUMO's fixed 90s cycle, not Seoul signal plans.
+# Signal locations come from OSM traffic_signals. Cycle is SUMO's fixed 90s, not Seoul plans.
+# tls.discard-simple is off so tagged signals stay in the net.
 $ErrorActionPreference = 'Stop'
 
 $south = 37.458
@@ -61,7 +62,6 @@ if ($head -notmatch '<osm[\s>]') {
     --junctions.join `
     --roundabouts.guess `
     --tls.guess-signals `
-    --tls.discard-simple `
     --tls.join `
     --tls.cycle.time 90 `
     --remove-edges.isolated `
