@@ -68,4 +68,7 @@ if ($head -notmatch '<osm[\s>]') {
     --output.street-names
 if ($LASTEXITCODE -ne 0) { throw "netconvert exit $LASTEXITCODE" }
 Remove-Item $queryFile -ErrorAction SilentlyContinue
+$python = Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"
+& $python (Join-Path $here "add-signals.py")
+if ($LASTEXITCODE -ne 0) { throw "add-signals exit $LASTEXITCODE" }
 Write-Host "wrote $net"

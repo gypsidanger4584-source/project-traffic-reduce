@@ -23,7 +23,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File sumo\build-net.ps1
 
 도로 종류: motorway~residential, living_street. 보도 제외. 신호 위치는 OSM `traffic_signals` 태그다. 가까운 노드는 교차로 하나(`tls.join`)로 묶는다. `tls.discard-simple`은 꺼 두어 태그된 신호를 남긴다. 주기는 `--tls.cycle.time 90` 고정. 서울시 현시 아님.
 
-2026-12-15 재생성: OSM 신호 태그 157개, `tlLogic` 69개, `type=traffic_light` 교차로 88개. 이전 넷은 `discard-simple` 때문에 `tlLogic` 24개였다.
+2026-12-15: OSM 태그만으로는 신호 교차로 88개였다. `add-signals.py`가 간선(trunk/primary/secondary)이 만나는 3갈래 이상, 또는 tertiary 이상 도로가 둘 이상 만나는 교차로에 신호를 더 만들었다. 지금 `type=traffic_light` 교차로 390개, `tlLogic` 371개. 주택가끼리만 만나는 골목은 신호가 없다. 주기는 90초 고정이다. 서울시 현시표는 데이터에 없다.
 
 산출물 `gangnam-yangjae.osm`, `gangnam-yangjae.net.xml`은 gitignore.
 
@@ -36,7 +36,7 @@ Overpass `overpass.openstreetmap.fr`. OSM 1,190,316 bytes. net.xml 18,461,919 by
 | edge (내부 제외) | 5565 |
 | internal edge | 21263 |
 | junction | 6737 |
-| tlLogic | 69 |
+| tlLogic | 371 |
 | 이름 히트 강남대로 / 언주로 / 반포대로 / 남부순환로 / 양재대로 | 561 / 49 / 425 / 430 / 82 |
 
 `sumo -n gangnam-yangjae.net.xml --end 1` 로드 1407 ms, 1초에서 종료, 차량 0, exit 0.
