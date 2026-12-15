@@ -33,6 +33,7 @@ sumo/**/*.osm
 sumo/**/*.net.xml
 sumo/**/*.rou.xml
 sumo/**/*.sumocfg
+sumo/**/*.tripinfo.xml
 !sumo/.gitkeep
 
 # Python

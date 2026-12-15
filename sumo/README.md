@@ -37,4 +37,20 @@ Overpass `overpass.openstreetmap.fr`. OSM 1,190,316 bytes. net.xml 18,461,919 by
 | tlLogic | 24 |
 | 이름 히트 강남대로 / 언주로 / 반포대로 / 남부순환로 / 양재대로 | 561 / 49 / 425 / 430 / 82 |
 
-`sumo -n gangnam-yangjae.net.xml --end 1` 로드 1407 ms, 1초에서 종료, 차량 0, exit 0. 수요·TraCI는 아직 없음. Python은 Windows Store 스텁이라 TraCI는 실 CPython 설치 후.
+`sumo -n gangnam-yangjae.net.xml --end 1` 로드 1407 ms, 1초에서 종료, 차량 0, exit 0.
+
+## 2026-12-15 주행 스모크
+
+`smoke-run.ps1`. 강남대로 `highway.primary` 중 서로 도달 가능한 끝점. 출발 `521770116#0`, 도착 `472042759#0`. 승용 10대, 5초 간격 출발, 최대속도 13.89 m/s, 텔레포트 끔, 시뮬 900초.
+
+| 항목 | 값 |
+|---|---|
+| 삽입 / 도착 / 잔류 | 10 / 10 / 0 |
+| 평균 경로 길이 | 4587.14 m |
+| 평균 속도 | 9.01 m/s |
+| 평균 통행시간 | 510.50 s |
+| 평균 대기 | 129.90 s |
+| 평균 timeLoss | 176.66 s |
+| 벽시계 | 0.96 s (real time factor 933.61) |
+
+`vaporized` 비어 있음. 수요 프로파일 배차도 아니고 TraCI도 아니다. 도로가 이어지는지만 본 것. Python은 여전히 Windows Store 스텁.
