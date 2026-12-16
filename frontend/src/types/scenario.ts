@@ -92,6 +92,18 @@ export interface BusLaneEdit extends EditBase {
   enabled: boolean
 }
 
+export type EnforcementMode = 'none' | 'point' | 'section'
+
+export interface EnforcementEdit extends EditBase {
+  kind: 'enforcement'
+  mode: EnforcementMode
+}
+
+export interface TrafficDeltaEdit extends EditBase {
+  kind: 'traffic'
+  delta: number
+}
+
 export type RoadEdit =
   | SignalEdit
   | ConstructionEdit
@@ -99,20 +111,36 @@ export type RoadEdit =
   | SpeedEdit
   | AlleyEdit
   | BusLaneEdit
+  | EnforcementEdit
+  | TrafficDeltaEdit
 
 /** Auto and manual routes share this. A manual edit replaces edgeIds on the same object. */
 export type OD = OdFlow
 
-export type ActiveTool = 'none' | 'autoRoute' | 'manualRoute' | 'incident' | 'traffic'
+export type ActiveTool = 'none' | 'autoRoute' | 'manualRoute' | 'incident' | 'traffic' | 'detour'
 
-export type IncidentKind = 'construction' | 'accident'
+export type IncidentKind = 'construction' | 'accident' | 'jam'
+
+/** A named point along a road. meters is what the user typed. The map does not clip the line to it. */
+export interface RoadSpan {
+  roadName: string
+  meters: number | null
+}
 
 /** A closure drawn with the incident tool. Not a speed or signal edit. */
 export interface Incident {
   id: string
   kind: IncidentKind
   edgeIds: string[]
+  /** How many lanes are closed. Same length as closedLanes. */
   lanesClosed: number
+  /** 0-based indexes across the drawn lanes. */
+  closedLanes: number[]
+  spanFrom: RoadSpan | null
+  spanTo: RoadSpan | null
+  /** Meters along the branch. The span cannot grow past these. Null until the first save. */
+  limitFromM: number | null
+  limitToM: number | null
   window: TimeWindow
   point: GeoPoint | null
 }
@@ -120,6 +148,12 @@ export interface Incident {
 /** Hourly volume for the open window. Vehicles per hour stay 0 until a profile is loaded. */
 export interface TrafficProfile {
   hours: HourlyVolume[]
+}
+
+export interface DetourDraw {
+  origin: GeoPoint
+  destination: GeoPoint | null
+  coords: number[][]
 }
 
 export interface Scenario {
@@ -133,4 +167,5 @@ export interface Scenario {
   traffic: TrafficProfile
   incidents: Incident[]
   edits: RoadEdit[]
+  detour: DetourDraw | null
 }

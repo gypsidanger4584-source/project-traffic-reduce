@@ -18,7 +18,10 @@ export default function App() {
           보고
         </button>
       </nav>
-      {page === 'editor' ? <EditorPage /> : <ReportPage />}
+      <div className="editor-slot" hidden={page !== 'editor'}>
+        <EditorPage active={page === 'editor'} />
+      </div>
+      {page === 'report' ? <ReportPage /> : null}
     </div>
   )
 }

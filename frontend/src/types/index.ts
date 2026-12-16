@@ -5,6 +5,8 @@ export type {
   ConstructionEdit,
   ControlMode,
   EditorMode,
+  EnforcementEdit,
+  EnforcementMode,
   GeoPoint,
   HourlyVolume,
   ActiveTool,
@@ -14,11 +16,13 @@ export type {
   OdFlow,
   Place,
   RoadEdit,
+  RoadSpan,
   RouteMode,
   Scenario,
   SignalEdit,
   SpeedEdit,
   TimeWindow,
+  TrafficDeltaEdit,
   TrafficProfile,
 } from './scenario'
 export type { Report, ReportMetric, TimedValue } from './report'

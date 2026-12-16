@@ -10,6 +10,8 @@ export function isFormField(target: EventTarget | null): boolean {
 export interface HotkeyActions {
   onIncident: () => void
   onTraffic: () => void
+  onDetour: () => void
+  onUndo: () => void
   onClear: () => void
 }
 
@@ -22,6 +24,11 @@ export function useHotkeys(actions: HotkeyActions) {
     function onKey(event: KeyboardEvent) {
       if (event.repeat) return
       if (isFormField(event.target) || isFormField(document.activeElement)) return
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+        event.preventDefault()
+        actionsRef.current.onUndo()
+        return
+      }
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.key.toLowerCase() === HOTKEYS.incident) {
         event.preventDefault()
@@ -31,6 +38,11 @@ export function useHotkeys(actions: HotkeyActions) {
       if (event.key.toLowerCase() === HOTKEYS.traffic) {
         event.preventDefault()
         actionsRef.current.onTraffic()
+        return
+      }
+      if (event.key.toLowerCase() === HOTKEYS.detour) {
+        event.preventDefault()
+        actionsRef.current.onDetour()
         return
       }
       if (event.key === HOTKEYS.clear) {

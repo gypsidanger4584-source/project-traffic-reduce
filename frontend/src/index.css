@@ -13,7 +13,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -62,6 +63,16 @@ input {
   background: #e5ecfb;
   color: #1f4bb5;
   font-weight: 700;
+}
+
+.editor-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.editor-slot[hidden] {
+  display: none;
 }
 
 .editor {
@@ -146,6 +157,135 @@ input {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.summary {
+  display: flex;
+  gap: 6px;
+}
+
+.summary .card {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge {
+  background: #e5ecfb;
+  color: #1f4bb5;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.road-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e5e8ec;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.road-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.note {
+  margin: 0;
+  color: #5a6472;
+  font-size: 12px;
+}
+
+.road-form label,
+.road-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #5a6472;
+}
+
+.road-form input,
+.road-form select {
+  height: 32px;
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+  padding: 0 8px;
+  color: #1b2430;
+  background: #fff;
+}
+
+.road-form input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
+.road-form label.dirty,
+.road-form fieldset.hot {
+  color: #1f4bb5;
+}
+
+.road-form fieldset {
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+  margin: 0;
+  padding: 8px;
+}
+
+.road-form fieldset.hot {
+  border-color: #2b5fd9;
+}
+
+.road-form button {
+  height: 32px;
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.place-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-hits button {
+  height: auto;
+  min-height: 32px;
+  text-align: left;
+  padding: 6px 8px;
+}
+
+.lane-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lane-row button {
+  width: 32px;
+  padding: 0;
+}
+
+.lane-row button.on {
+  background: #e23b3b;
+  color: #fff;
+  border-color: #e23b3b;
 }
 
 .grow {

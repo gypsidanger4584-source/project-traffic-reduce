@@ -1,4 +1,3 @@
-import { distanceMeters, GRID_METERS } from '../gridMeters'
 import type { GeoPoint, Incident, OD, RoadEdit, RoadProperties, Scenario, TrafficProfile } from '../types'
 
 export const ROUTE_OD_ID = 'route'
@@ -10,6 +9,8 @@ export interface EditorApi {
   setTraffic(scenario: Scenario, traffic: TrafficProfile): Scenario
   upsertOd(scenario: Scenario, od: OD): Scenario
   upsertRoadEdit(scenario: Scenario, edit: RoadEdit): Scenario
+  clearRoad(scenario: Scenario, edgeKey: string): Scenario
+  dropIncident(scenario: Scenario, edgeKey: string): Scenario
   manualClick(scenario: Scenario, road: RoadProperties, point: GeoPoint): {
     scenario: Scenario
     result: ManualClickResult
@@ -35,6 +36,22 @@ export const memoryEditorApi: EditorApi = {
   upsertRoadEdit(scenario, edit) {
     return { ...scenario, edits: replaceById(scenario.edits, edit) }
   },
+  clearRoad(scenario, edgeKey) {
+    return {
+      ...scenario,
+      edits: scenario.edits.filter((edit) => edit.edgeIds.join('|') !== edgeKey),
+      incidents: scenario.incidents.filter((incident) => incident.edgeIds.join('|') !== edgeKey),
+    }
+  },
+  dropIncident(scenario, edgeKey) {
+    return {
+      ...scenario,
+      incidents: scenario.incidents.filter((incident) => incident.edgeIds.join('|') !== edgeKey),
+      edits: scenario.edits.filter(
+        (edit) => edit.edgeIds.join('|') !== edgeKey || (edit.kind !== 'construction' && edit.kind !== 'accident'),
+      ),
+    }
+  },
   manualClick(scenario, road, point) {
     const ids = road.edge_id
     const current = scenario.ods.find((od) => od.id === ROUTE_OD_ID)
@@ -50,13 +67,6 @@ export const memoryEditorApi: EditorApi = {
         scenario: { ...scenario, ods: replaceById(scenario.ods, { ...current, routeMode: 'manual', edgeIds }) },
         result: 'removed',
       }
-    }
-    if (
-      current &&
-      distanceMeters(current.origin.point, point) > GRID_METERS &&
-      distanceMeters(current.destination.point, point) > GRID_METERS
-    ) {
-      return { scenario, result: 'too-far' }
     }
     const edgeIds = current ? [...current.edgeIds] : []
     for (const id of ids) {
