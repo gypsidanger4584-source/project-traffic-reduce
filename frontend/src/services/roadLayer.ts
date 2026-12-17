@@ -38,6 +38,7 @@ export const jamYellow = '#E6B325'
 export const detourGreen = '#2E9B5A'
 
 export const stoplinesUrl = '/data/stoplines.geojson'
+export const busLanesUrl = '/data/bus-lanes.geojson'
 
 export function eventColor(kind: string) {
   if (kind === 'jam') return jamOrange
