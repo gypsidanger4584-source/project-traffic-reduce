@@ -21,15 +21,15 @@ const modes: { id: ControlMode; label: string }[] = [
 
 const grades: RoadClass[] = ['arterial', 'local', 'alley']
 
-export function EditorPage({ active }: { active: boolean }) {
+export function EditorPage({ active, section, panelOpen }: { active: boolean; section: 'edit' | 'event'; panelOpen: boolean }) {
   return (
     <EditorStoreProvider>
-      <EditorLayout active={active} />
+      <EditorLayout active={active} section={section} panelOpen={panelOpen} />
     </EditorStoreProvider>
   )
 }
 
-function EditorLayout({ active }: { active: boolean }) {
+function EditorLayout({ active, section, panelOpen }: { active: boolean; section: 'edit' | 'event'; panelOpen: boolean }) {
   const store = useEditorStore()
   const [showAlleys, setShowAlleys] = useState(false)
   const [showArterial, setShowArterial] = useState(true)
@@ -119,52 +119,66 @@ function EditorLayout({ active }: { active: boolean }) {
 
   return (
     <div className="editor">
-      <aside className="panel">
+      <aside className={panelOpen ? 'panel' : 'panel shut'}>
+        <div className="panel-body">
         <div>
-          <div className="panel-title">시나리오 편집</div>
+          <div className="panel-title">{section === 'event' ? '이벤트' : '시나리오'}</div>
           <div className="muted">
             {store.scenario.areaLabel} · {store.scenario.window.start}~{store.scenario.window.end}
           </div>
         </div>
-        <button type="button" onClick={() => store.reset()}>
-          설정 초기화
-        </button>
-        <div className="stack">
-          {modes.map((mode) => (
-            <button
-              key={mode.id}
-              className={store.scenario.controlMode === mode.id ? 'choice on' : 'choice'}
-              onClick={() => store.setControlMode(mode.id)}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={showArterial} onChange={(event) => setShowArterial(event.target.checked)} />
-          간선
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={showLocal} onChange={(event) => setShowLocal(event.target.checked)} />
-          이면도로
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={showAlleys} onChange={(event) => setShowAlleys(event.target.checked)} />
-          골목
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={showEvents} onChange={(event) => setShowEvents(event.target.checked)} />
-          이벤트
-        </label>
-        <div className="row">
-          <button type="button" onClick={() => saveScenario(store.scenario, setFileNote)}>
-            저장
+        {section === 'edit' ? (
+          <div className="segment">
+            {modes.map((mode) => (
+              <button
+                key={mode.id}
+                className={store.scenario.controlMode === mode.id ? 'on' : ''}
+                onClick={() => store.setControlMode(mode.id)}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {section === 'edit' ? (
+          <button type="button" onClick={() => store.reset()}>
+            설정 초기화
           </button>
-          <button type="button" onClick={() => loadScenario(store.replaceScenario, setFileNote)}>
-            불러오기
-          </button>
-        </div>
-        {fileNote ? <div className="muted">{fileNote}</div> : null}
+        ) : null}
+        {section === 'edit' ? (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={showArterial} onChange={(event) => setShowArterial(event.target.checked)} />
+              간선
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={showLocal} onChange={(event) => setShowLocal(event.target.checked)} />
+              이면도로
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={showAlleys} onChange={(event) => setShowAlleys(event.target.checked)} />
+              골목
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={showEvents} onChange={(event) => setShowEvents(event.target.checked)} />
+              이벤트
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={showBasemap} onChange={(event) => setShowBasemap(event.target.checked)} />
+              배경 지도
+            </label>
+            <div className="row">
+              <button type="button" onClick={() => saveScenario(store.scenario, setFileNote)}>
+                저장
+              </button>
+              <button type="button" onClick={() => loadScenario(store.replaceScenario, setFileNote)}>
+                불러오기
+              </button>
+            </div>
+            {fileNote ? <div className="muted">{fileNote}</div> : null}
+          </>
+        ) : null}
+        {section === 'event' ? (
         <EventList
           incidents={store.scenario.incidents}
           onOpen={(item) => {
@@ -174,14 +188,8 @@ function EditorLayout({ active }: { active: boolean }) {
           }}
           onDrop={(item) => store.dropIncident(item.edgeIds.join('|'))}
         />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={showBasemap}
-            onChange={(event) => setShowBasemap(event.target.checked)}
-          />
-          배경 지도
-        </label>
+        ) : null}
+        {section === 'edit' ? (
         <RouteCard
           originLabel={originLabel}
           destinationLabel={destLabel}
@@ -205,27 +213,16 @@ function EditorLayout({ active }: { active: boolean }) {
             }
           }}
         />
-        <div className="summary">
-          <div className="card">
-            <span className="muted">총 거리</span>
-            <strong>없음</strong>
-          </div>
-          <div className="card">
-            <span className="muted">영향 차량</span>
-            <strong>없음</strong>
-          </div>
-          <div className="card">
-            <span className="muted">평균 속도</span>
-            <strong>없음</strong>
-          </div>
-        </div>
-        <RoadEditPanel />
+        ) : null}
+        {section === 'edit' ? <RoadEditPanel /> : null}
         <div className="muted">{detourNote ? `${routeNote} · ${detourNote}` : routeNote}</div>
-        <div className="grow" />
-        <button className="run" onClick={() => void run()}>
-          시뮬레이션 실행
-        </button>
-        <div className="muted center">{runNote}</div>
+        </div>
+        <div className="panel-foot">
+          <button className="run" onClick={() => void run()}>
+            시뮬레이션 실행
+          </button>
+          {runNote !== '결과는 아직 없다' ? <div className="muted center">{runNote}</div> : null}
+        </div>
       </aside>
       <div className="stage" data-tool={store.activeTool}>
         <RoadMap
