@@ -176,7 +176,9 @@ function IncidentField({
       </div>
       {incident && (incident.kind === 'construction' || incident.kind === 'accident') ? (
         <div>
-          <span>막을 차로</span>
+          <span>
+            막을 차로 <Tip text="가운데 점을 두 번 누르면 진행 방향으로 확대된다" />
+          </span>
           {laneCount === 0 ? (
             <p className="note">이 도로에 차로 수가 없다</p>
           ) : (
@@ -212,11 +214,30 @@ function IncidentField({
       ) : null}
       {incident ? (
         <details className="advanced">
-          <summary>상세 입력</summary>
+          <summary>
+            상세 입력 <Tip text="양 끝 점을 도로 위에서 끈다. 분기 너머로는 늘지 않는다." />
+          </summary>
           <SpanFields incident={incident} save={(spanFrom, spanTo) => saveIncident({ ...incident, spanFrom, spanTo })} />
         </details>
       ) : null}
     </fieldset>
+  )
+}
+
+function Tip({ text }: { text: string }) {
+  return (
+    <button
+      type="button"
+      className="tip"
+      title={text}
+      aria-label={text}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+    >
+      i
+    </button>
   )
 }
 
@@ -231,7 +252,6 @@ function SpanFields({
   const to = incident.spanTo ?? { roadName: '', meters: null }
   return (
     <>
-      <p className="note">양 끝 점을 도로 위에서 끌면 길이가 바뀐다. 분기(교차로) 너머로는 늘지 않는다</p>
       <label>
         시작 도로
         <input value={from.roadName} onChange={(event) => save({ ...from, roadName: event.target.value }, to)} />
@@ -280,7 +300,9 @@ function TrafficField({
   const dirty = Number(value) !== 0
   return (
     <label className={hot || dirty ? 'dirty' : ''}>
-      교통량 가감 (기준 없음, 0부터)
+      <span>
+        교통량 가감 <Tip text="기준 교통량은 없다. 0부터 더하거나 뺀다." />
+      </span>
       <input
         inputMode="numeric"
         value={value}
@@ -355,7 +377,9 @@ function SignalField({
   const value = saved?.kind === 'signal' ? String(saved.cycleSec) : ''
   return (
     <label className={value !== '' ? 'dirty' : ''}>
-      신호 주기 초 (비우면 신호 편집 없음. 교차로 id는 도로에 없음)
+      <span>
+        신호 주기 초 <Tip text="비우면 신호 편집이 없다. 교차로 id는 도로에 없다." />
+      </span>
       <input
         inputMode="numeric"
         value={value}

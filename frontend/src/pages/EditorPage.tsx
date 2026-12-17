@@ -80,6 +80,7 @@ function EditorLayout({
   detourBRef.current = drawn?.destination ?? null
   detourBoxRef.current = detourBox
   const [detourNote, setDetourNote] = useState('')
+  const [hintOpen, setHintOpen] = useState(false)
 
   useEffect(() => {
     void loadRoadIndex()
@@ -362,13 +363,16 @@ function EditorLayout({
             </div>
           ))}
         </div>
-        <div className="key-hint">
-          {HOTKEY_HINTS.map((hint) => (
-            <div key={hint.keys}>
-              <b>{hint.keys}</b> {hint.label}
-            </div>
-          ))}
-        </div>
+        <button type="button" className="key-hint" onClick={() => setHintOpen((open) => !open)}>
+          단축키
+          {hintOpen
+            ? HOTKEY_HINTS.map((hint) => (
+                <div key={hint.keys}>
+                  <b>{hint.keys}</b> {hint.label}
+                </div>
+              ))
+            : null}
+        </button>
       </div>
       {selected ? (
         <aside className="inspector">
@@ -410,7 +414,7 @@ function RouteCard({
       </div>
       <EndFields label="출발" placeLabel={originLabel} picking={picking === 'origin'} onPick={() => onPick('origin')} onCommit={(hit) => onCommit('origin', hit)} />
       <EndFields label="도착" placeLabel={destinationLabel} picking={picking === 'destination'} onPick={() => onPick('destination')} onCommit={(hit) => onCommit('destination', hit)} />
-      <div className="muted">{route ? `도로 ${route.edgeIds.length}개 · 소요 시간 없음` : '도로명, 번지, 건물 이름'}</div>
+      {route ? <div className="muted">도로 {route.edgeIds.length}개 · 소요 시간 없음</div> : null}
     </div>
   )
 }
@@ -455,14 +459,18 @@ function EndFields({
       <button type="button" className={picking ? 'on' : ''} onClick={onPick}>
         {picking ? `${label} 찍는 중` : `${label} 지도에서`}
       </button>
-      <label>
-        {label}
+      <div className="place-row">
         <input
+          aria-label={label}
           value={text}
-          placeholder="도로명, 번지, 건물"
+          placeholder={`${label} · 도로명, 번지, 건물`}
+          title="도로명, 번지, 건물 이름으로 찾는다"
           onChange={(event) => setText(event.target.value)}
         />
-      </label>
+        <button type="button" className={picking ? 'on pick' : 'pick'} aria-label="지도에서 선택" title="지도에서 선택" onClick={onPick}>
+          {picking ? '…' : '⊕'}
+        </button>
+      </div>
       {hits.length > 0 ? (
         <ul className="place-hits">
           {hits.map((hit) => (

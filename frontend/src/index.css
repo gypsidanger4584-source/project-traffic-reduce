@@ -511,7 +511,40 @@ select {
   color: #5a6472;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.place-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.place-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick {
+  width: 32px;
+  flex: none;
+  padding: 0;
+}
+
+.tip {
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #c5ccd6;
+  background: #fff;
+  color: #5a6472;
+  font-size: 11px;
+  line-height: 14px;
 }
 
 .key-hint b {
