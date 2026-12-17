@@ -6,21 +6,15 @@ export function RoadEditPanel() {
   const store = useEditorStore()
   const scenario = store.scenario
   const road = store.selectedRoad
-  const point = store.selectedPoint
   const tool = store.activeTool
   const upsertRoadEdit = store.upsertRoadEdit
-  const addIncident = store.addIncident
   const clearRoad = store.clearRoad
-  const dropIncident = store.dropIncident
 
-  if (!road) {
-    return <p className="note">도로를 클릭하면 여기 값이 열린다.</p>
-  }
+  if (!road) return null
 
   const edgeKey = road.edge_id.join('|')
   const baseKmh = road.speed[0] == null ? null : Math.round(road.speed[0] * 3.6)
   const mine = scenario.edits.filter((edit) => edit.edgeIds.join('|') === edgeKey)
-  const incident = scenario.incidents.find((item) => item.edgeIds.join('|') === edgeKey)
   const label = road.name || edgeKey
 
   return (
@@ -31,25 +25,42 @@ export function RoadEditPanel() {
         {baseKmh == null ? '없음' : `${baseKmh} km/h`}
       </p>
       <SpeedField road={road} label={label} baseKmh={baseKmh} edits={mine} edgeKey={edgeKey} save={upsertRoadEdit} />
+      <TrafficField road={road} label={label} edgeKey={edgeKey} edits={mine} hot={tool === 'traffic'} save={upsertRoadEdit} />
+      <details className="advanced">
+        <summary>고급 설정</summary>
+        <EnforcementField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
+        <SignalField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
+        <BusField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
+      </details>
+      <button type="button" onClick={() => clearRoad(edgeKey)}>
+        이 도로 되돌리기
+      </button>
+    </form>
+  )
+}
+
+export function IncidentEditor() {
+  const store = useEditorStore()
+  const road = store.selectedRoad
+  const point = store.selectedPoint
+  if (!road) return null
+  const edgeKey = road.edge_id.join('|')
+  const incident = store.scenario.incidents.find((item) => item.edgeIds.join('|') === edgeKey)
+  const label = road.name || edgeKey
+  return (
+    <form className="road-form" onSubmit={(event) => event.preventDefault()}>
       <IncidentField
         road={road}
         label={label}
         edgeKey={edgeKey}
         incident={incident}
-        hot={tool === 'incident'}
+        hot={store.activeTool === 'incident'}
         point={point}
-        window={scenario.window}
-        saveEdit={upsertRoadEdit}
-        saveIncident={addIncident}
-        dropIncident={dropIncident}
+        window={store.scenario.window}
+        saveEdit={store.upsertRoadEdit}
+        saveIncident={store.addIncident}
+        dropIncident={store.dropIncident}
       />
-      <TrafficField road={road} label={label} edgeKey={edgeKey} edits={mine} hot={tool === 'traffic'} save={upsertRoadEdit} />
-      <EnforcementField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
-      <SignalField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
-      <BusField road={road} label={label} edgeKey={edgeKey} edits={mine} save={upsertRoadEdit} />
-      <button type="button" onClick={() => clearRoad(edgeKey)}>
-        이 도로 되돌리기
-      </button>
     </form>
   )
 }

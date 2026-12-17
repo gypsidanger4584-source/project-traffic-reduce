@@ -116,6 +116,29 @@ select {
   gap: 10px;
 }
 
+.inspector {
+  width: 280px;
+  flex: none;
+  background: #f7f8fa;
+  border-left: 1px solid #e5e8ec;
+  padding: 12px;
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.advanced {
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+  padding: 8px;
+  background: #fff;
+}
+
+.advanced summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .panel-foot {
   flex: none;
   display: flex;

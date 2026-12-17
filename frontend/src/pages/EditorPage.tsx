@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { RoadEditPanel } from '../components/RoadEditPanel'
+import { IncidentEditor, RoadEditPanel } from '../components/RoadEditPanel'
 import { RoadMap } from '../components/RoadMap'
 import { HOTKEY_HINTS } from '../hotkeys'
 import { ROUTE_OD_ID } from '../services/editorApi'
@@ -218,7 +218,7 @@ function EditorLayout({
           }}
         />
         ) : null}
-        {section === 'edit' ? <RoadEditPanel /> : null}
+        {section === 'event' ? <IncidentEditor /> : null}
         <div className="muted">{detourNote ? `${routeNote} · ${detourNote}` : routeNote}</div>
         </div>
         <div className="panel-foot">
@@ -370,6 +370,11 @@ function EditorLayout({
           ))}
         </div>
       </div>
+      {selected ? (
+        <aside className="inspector">
+          <RoadEditPanel />
+        </aside>
+      ) : null}
     </div>
   )
 }
