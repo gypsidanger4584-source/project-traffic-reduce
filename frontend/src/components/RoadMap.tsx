@@ -10,6 +10,8 @@ import {
   blankMapStyle,
   detourGreen,
   centerYellow,
+  hoverBlue,
+  hoverOutline,
   jamRed,
   jamYellow,
   junctionsUrl,
@@ -493,6 +495,26 @@ function pixelsFor(meters: unknown, zoom: number) {
   return ['*', ['/', meters, ['get', 'cosLat']], 2 ** zoom / earthPixels]
 }
 
+function surfaceColor() {
+  const tone = (base: string) => [
+    'case',
+    ['boolean', ['feature-state', 'hover'], false],
+    hoverBlue,
+    ['boolean', ['feature-state', 'selected'], false],
+    routeBlue,
+    base,
+  ]
+  return ['interpolate', ['linear'], ['zoom'], 16.5, tone(asphaltMid), 17.5, tone(asphalt)] as never
+}
+
+function casingWidth() {
+  const stops: unknown[] = []
+  for (const zoom of streetZooms) {
+    stops.push(zoom, pixelsFor(['+', ['*', ['get', 'lanes'], displayLaneMeters], 2.4], zoom))
+  }
+  return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as never
+}
+
 function surfaceWidth() {
   const stops: unknown[] = []
   for (const zoom of streetZooms) {
@@ -651,9 +673,35 @@ function ensureRoads(map: Map) {
     maxzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-color': '#ffffff',
+      'line-color': hoverOutline,
       'line-width': 7,
-      'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0],
+      'line-opacity': [
+        'case',
+        ['boolean', ['feature-state', 'hover'], false],
+        1,
+        ['boolean', ['feature-state', 'selected'], false],
+        1,
+        0,
+      ],
+    },
+  })
+  map.addLayer({
+    id: 'street-casing',
+    type: 'line',
+    source: 'street-surface',
+    minzoom: streetZoom,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': hoverOutline,
+      'line-opacity': [
+        'case',
+        ['boolean', ['feature-state', 'hover'], false],
+        1,
+        ['boolean', ['feature-state', 'selected'], false],
+        1,
+        0,
+      ],
+      'line-width': casingWidth(),
     },
   })
   map.addLayer({
@@ -662,10 +710,7 @@ function ensureRoads(map: Map) {
     source: 'street-surface',
     minzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: {
-      'line-color': ['interpolate', ['linear'], ['zoom'], 16.5, asphaltMid, 17.5, asphalt],
-      'line-width': surfaceWidth(),
-    },
+    paint: { 'line-color': surfaceColor(), 'line-width': surfaceWidth() },
   })
   for (const grade of grades) {
     map.addLayer({
@@ -985,7 +1030,7 @@ function applyAlley(map: Map, show: boolean) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility)
   }
   const filter = show ? null : (['!=', ['get', 'roadClass'], 'alley'] as never)
-  for (const id of ['street-surface', 'street-edge', 'street-dash', 'street-center', 'street-stops']) {
+  for (const id of ['street-casing', 'street-surface', 'street-edge', 'street-dash', 'street-center', 'street-stops']) {
     if (map.getLayer(id)) map.setFilter(id, filter)
   }
 }
