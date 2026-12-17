@@ -9,13 +9,16 @@ import {
   asphaltMid,
   blankMapStyle,
   detourGreen,
+  centerYellow,
   jamRed,
   jamYellow,
   junctionsUrl,
+  laneWhite,
   mapStyleUrl,
   roadClassColor,
   roadsUrl,
   routeBlue,
+  stoplinesUrl,
 } from '../services/roadLayer'
 
 const grades: RoadClass[] = ['alley', 'local', 'arterial']
@@ -31,6 +34,7 @@ const emptyCollection = { type: 'FeatureCollection' as const, features: [] }
 const laneZoom = 20
 const lanePitch = 80
 const streetZoom = 16.5
+const detailZoom = 17.5
 const displayLaneMeters = 3.2
 const metersPerDegLat = 111320
 
@@ -615,6 +619,7 @@ function ensureRoads(map: Map) {
   map.addSource('jam', { type: 'geojson', data: emptyCollection })
   map.addSource('street-surface', { type: 'geojson', data: emptyCollection })
   map.addSource('street-marks', { type: 'geojson', data: emptyCollection })
+  map.addSource('stoplines', { type: 'geojson', data: stoplinesUrl })
   map.addSource('path-bands', { type: 'geojson', data: emptyCollection })
   map.addSource('event-bands', { type: 'geojson', data: emptyCollection })
   map.addSource('focus-hover', { type: 'geojson', data: emptyCollection })
@@ -734,16 +739,54 @@ function ensureRoads(map: Map) {
     paint: { 'fill-extrusion-color': '#2B5FD9', 'fill-extrusion-height': 0.05, 'fill-extrusion-opacity': 1 },
   })
   map.addLayer({
-    id: 'street-marks',
+    id: 'street-edge',
     type: 'line',
     source: 'street-marks',
-    minzoom: streetZoom,
+    minzoom: detailZoom,
+    filter: ['==', ['get', 'kind'], 'edge'],
     layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
-      'line-color': '#F7F9FC',
-      'line-width': ['interpolate', ['linear'], ['zoom'], 16.5, 1, 19, 2],
+      'line-color': laneWhite,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 19, 1.6],
+      'line-offset': markOffset(),
+    },
+  })
+  map.addLayer({
+    id: 'street-dash',
+    type: 'line',
+    source: 'street-marks',
+    minzoom: detailZoom,
+    filter: ['==', ['get', 'kind'], 'lane'],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: {
+      'line-color': laneWhite,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 19, 1.6],
       'line-dasharray': [2, 2],
       'line-offset': markOffset(),
+    },
+  })
+  map.addLayer({
+    id: 'street-center',
+    type: 'line',
+    source: 'street-marks',
+    minzoom: detailZoom,
+    filter: ['==', ['get', 'kind'], 'center'],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: {
+      'line-color': centerYellow,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1.4, 19, 2.4],
+      'line-offset': markOffset(),
+    },
+  })
+  map.addLayer({
+    id: 'street-stops',
+    type: 'line',
+    source: 'stoplines',
+    minzoom: detailZoom,
+    layout: { 'line-cap': 'butt' },
+    paint: {
+      'line-color': laneWhite,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 2, 20, 5],
     },
   })
   map.addLayer({
@@ -942,7 +985,7 @@ function applyAlley(map: Map, show: boolean) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility)
   }
   const filter = show ? null : (['!=', ['get', 'roadClass'], 'alley'] as never)
-  for (const id of ['street-surface', 'street-marks']) {
+  for (const id of ['street-surface', 'street-edge', 'street-dash', 'street-center', 'street-stops']) {
     if (map.getLayer(id)) map.setFilter(id, filter)
   }
 }
@@ -1071,6 +1114,14 @@ function moveSpan(map: Map, marks: Mark[], drag: { id: string; role: 'start' | '
   return drag.role === 'start' ? fromM : toM
 }
 
+function markFeature(segment: { coords: number[][]; cosLat: number; roadClass: string }, offsetM: number, kind: string) {
+  return {
+    type: 'Feature' as const,
+    properties: { offsetM, cosLat: segment.cosLat, roadClass: segment.roadClass, kind },
+    geometry: { type: 'LineString' as const, coordinates: segment.coords },
+  }
+}
+
 function extendEnds(coords: number[][], meters: number) {
   if (coords.length < 2 || meters <= 0) return coords
   const tip = (atStart: boolean) => {
@@ -1102,16 +1153,14 @@ function paintStreetLines(map: Map) {
       properties: { lanes: segment.lanes, cosLat: segment.cosLat, roadClass: segment.roadClass },
       geometry: { type: 'LineString' as const, coordinates: extendEnds(segment.coords, 10) },
     })
+    const half = (segment.lanes * displayLaneMeters) / 2
+    const centerAt = segment.bidirectional && segment.dirLanes.length === 2 ? segment.dirLanes[0] : -1
+    for (const side of [half, -half]) {
+      dividers.push(markFeature(segment, side, 'edge'))
+    }
     for (let index = 1; index < segment.lanes; index++) {
-      dividers.push({
-        type: 'Feature' as const,
-        properties: {
-          offsetM: (index - segment.lanes / 2) * displayLaneMeters,
-          cosLat: segment.cosLat,
-          roadClass: segment.roadClass,
-        },
-        geometry: { type: 'LineString' as const, coordinates: segment.coords },
-      })
+      const kind = index === centerAt ? 'center' : 'lane'
+      dividers.push(markFeature(segment, (index - segment.lanes / 2) * displayLaneMeters, kind))
     }
   }
   surface.setData({ type: 'FeatureCollection', features: roads })

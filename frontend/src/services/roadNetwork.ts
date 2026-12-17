@@ -744,6 +744,8 @@ export function streetSegments() {
       id: piece.edgeIds.join('|'),
       coords: piece.coords,
       lanes,
+      dirLanes: piece.props.numLanes,
+      bidirectional: piece.props.isBidirectional,
       roadClass: piece.props.roadClass,
       cosLat: Math.cos((((mid?.[1] ?? 37.5) * Math.PI) / 180)),
     }
