@@ -25,6 +25,22 @@ export const roadClassColor: Record<RoadClass, string> = {
 }
 
 export const routeBlue = '#2B5FD9'
+export const hoverBlue = '#4C6FD6'
+export const hoverOutline = '#1E3A8A'
+export const asphalt = '#5C6570'
+export const asphaltMid = '#8E97A3'
+export const laneWhite = '#F7F9FC'
+export const centerYellow = '#E2B43A'
 export const jamRed = '#E23B3B'
+export const jamOrange = '#E07A1F'
+export const accidentPurple = '#7A3FF2'
 export const jamYellow = '#E6B325'
 export const detourGreen = '#2E9B5A'
+
+export const stoplinesUrl = '/data/stoplines.geojson'
+
+export function eventColor(kind: string) {
+  if (kind === 'jam') return jamOrange
+  if (kind === 'accident') return accidentPurple
+  return jamRed
+}

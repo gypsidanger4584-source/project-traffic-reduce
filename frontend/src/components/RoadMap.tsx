@@ -5,6 +5,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { bearingNear, clipBranch, directionMarks, expandRoad, loadRoadIndex, paintSpan, projectOnto, shapeOf, streetSegments } from '../services/roadNetwork'
 import type { ActiveTool, GeoPoint, RoadClass, RoadProperties } from '../types'
 import {
+  asphalt,
+  asphaltMid,
   blankMapStyle,
   detourGreen,
   jamRed,
@@ -29,7 +31,7 @@ const emptyCollection = { type: 'FeatureCollection' as const, features: [] }
 const laneZoom = 20
 const lanePitch = 80
 const streetZoom = 16.5
-const displayLaneMeters = 3.5
+const displayLaneMeters = 3.2
 const metersPerDegLat = 111320
 
 type MapTag = { id: string; label: string; point: GeoPoint; kind: 'alert' | 'jam' }
@@ -655,7 +657,10 @@ function ensureRoads(map: Map) {
     source: 'street-surface',
     minzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#E4EAF1', 'line-width': surfaceWidth() },
+    paint: {
+      'line-color': ['interpolate', ['linear'], ['zoom'], 16.5, asphaltMid, 17.5, asphalt],
+      'line-width': surfaceWidth(),
+    },
   })
   for (const grade of grades) {
     map.addLayer({
@@ -665,7 +670,7 @@ function ensureRoads(map: Map) {
       filter: ['==', ['get', 'roadClass'], grade],
       minzoom: minZoom[grade],
       paint: {
-        'fill-color': ['interpolate', ['linear'], ['zoom'], 14, '#E4E7EC', 16.5, '#E4EAF1'],
+        'fill-color': ['interpolate', ['linear'], ['zoom'], 14, asphaltMid, 16.5, asphaltMid, 17.5, asphalt],
         'fill-opacity': 1,
       },
     })
@@ -1066,6 +1071,21 @@ function moveSpan(map: Map, marks: Mark[], drag: { id: string; role: 'start' | '
   return drag.role === 'start' ? fromM : toM
 }
 
+function extendEnds(coords: number[][], meters: number) {
+  if (coords.length < 2 || meters <= 0) return coords
+  const tip = (atStart: boolean) => {
+    const head = atStart ? 0 : coords.length - 1
+    const tail = atStart ? 1 : coords.length - 2
+    const lat = coords[head][1]
+    const lonScale = metersPerDegLat * Math.cos((lat * Math.PI) / 180)
+    const dx = (coords[head][0] - coords[tail][0]) * lonScale
+    const dy = (coords[head][1] - coords[tail][1]) * metersPerDegLat
+    const len = Math.hypot(dx, dy) || 1
+    return [coords[head][0] + ((dx / len) * meters) / lonScale, coords[head][1] + ((dy / len) * meters) / metersPerDegLat]
+  }
+  return [tip(true), ...coords, tip(false)]
+}
+
 function paintStreetLines(map: Map) {
   const surface = map.getSource('street-surface') as GeoJSONSource | undefined
   const marks = map.getSource('street-marks') as GeoJSONSource | undefined
@@ -1080,7 +1100,7 @@ function paintStreetLines(map: Map) {
       type: 'Feature' as const,
       id: segment.id,
       properties: { lanes: segment.lanes, cosLat: segment.cosLat, roadClass: segment.roadClass },
-      geometry: { type: 'LineString' as const, coordinates: segment.coords },
+      geometry: { type: 'LineString' as const, coordinates: extendEnds(segment.coords, 10) },
     })
     for (let index = 1; index < segment.lanes; index++) {
       dividers.push({
