@@ -573,11 +573,12 @@ function EventList({
       <strong>이벤트 {incidents.length}</strong>
       {incidents.length === 0 ? <div className="muted">없음</div> : null}
       {incidents.map((item) => (
-        <div className="row" key={item.id}>
+        <div className="event-line" key={item.id}>
           <button type="button" onClick={() => onOpen(item)}>
-            {tagLabel(item.kind)} {item.spanFrom?.roadName || '도로'}
+            <i className={`kind-dot ${item.kind}`} />
+            {item.spanFrom?.roadName || '도로'}
           </button>
-          <button type="button" onClick={() => onDrop(item)}>
+          <button type="button" aria-label="삭제" onClick={() => onDrop(item)}>
             삭제
           </button>
         </div>

@@ -132,54 +132,51 @@ function IncidentField({
   const kind = incident?.kind ?? 'none'
   const laneCount = road.numLanes.reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0)
   const closed = incident?.closedLanes ?? []
+  function applyKind(next: IncidentKind | 'none') {
+    if (next === 'none') {
+      dropIncident(edgeKey)
+      return
+    }
+    if (!point) return
+    const branch = branchOf(road.edge_id)
+    const nextIncident: Incident = {
+      id: `${edgeKey}:incident`,
+      kind: next,
+      edgeIds: road.edge_id,
+      lanesClosed: closed.length,
+      closedLanes: closed,
+      spanFrom: { roadName: branch?.name || label, meters: incident?.spanFrom?.meters ?? 0 },
+      spanTo: { roadName: branch?.name || label, meters: incident?.spanTo?.meters ?? branch?.lengthM ?? 0 },
+      limitFromM: incident?.limitFromM ?? null,
+      limitToM: incident?.limitToM ?? null,
+      window,
+      point,
+    }
+    saveIncident(nextIncident)
+    if (next === 'construction' || next === 'accident') {
+      saveEdit({
+        id: `${edgeKey}:${next}`,
+        label,
+        edgeIds: road.edge_id,
+        kind: next,
+        lanesClosed: closed.length,
+        window,
+      })
+    }
+  }
   return (
     <fieldset className={hot ? 'hot' : ''}>
-      <legend>공사/정체</legend>
-      <select
-        value={kind}
-        onChange={(event) => {
-          const next = event.target.value
-          if (next === 'none') {
-            dropIncident(edgeKey)
-            return
-          }
-          if (!point) return
-          const picked = next as IncidentKind
-          const branch = branchOf(road.edge_id)
-          const nextIncident: Incident = {
-            id: `${edgeKey}:incident`,
-            kind: picked,
-            edgeIds: road.edge_id,
-            lanesClosed: closed.length,
-            closedLanes: closed,
-            spanFrom: { roadName: branch?.name || label, meters: incident?.spanFrom?.meters ?? 0 },
-            spanTo: { roadName: branch?.name || label, meters: incident?.spanTo?.meters ?? branch?.lengthM ?? 0 },
-            limitFromM: incident?.limitFromM ?? null,
-            limitToM: incident?.limitToM ?? null,
-            window,
-            point,
-          }
-          saveIncident(nextIncident)
-          if (picked === 'construction' || picked === 'accident') {
-            saveEdit({
-              id: `${edgeKey}:${picked}`,
-              label,
-              edgeIds: road.edge_id,
-              kind: picked,
-              lanesClosed: closed.length,
-              window,
-            })
-          }
-        }}
-      >
-        <option value="none">없음</option>
-        <option value="construction">공사</option>
-        <option value="accident">사고</option>
-        <option value="jam">정체</option>
-      </select>
+      <legend>종류</legend>
+      <div className="chips">
+        {(['construction', 'jam', 'accident'] as const).map((id) => (
+          <button key={id} type="button" className={kind === id ? 'on' : ''} onClick={() => applyKind(id === kind ? 'none' : id)}>
+            {id === 'construction' ? '공사' : id === 'jam' ? '정체' : '사고'}
+          </button>
+        ))}
+      </div>
       {incident && (incident.kind === 'construction' || incident.kind === 'accident') ? (
         <div>
-          <span>막을 차로 · 가운데 점을 두 번 누르면 진행 방향으로 확대</span>
+          <span>막을 차로</span>
           {laneCount === 0 ? (
             <p className="note">이 도로에 차로 수가 없다</p>
           ) : (
@@ -214,10 +211,10 @@ function IncidentField({
         </div>
       ) : null}
       {incident ? (
-        <SpanFields
-          incident={incident}
-          save={(spanFrom, spanTo) => saveIncident({ ...incident, spanFrom, spanTo })}
-        />
+        <details className="advanced">
+          <summary>상세 입력</summary>
+          <SpanFields incident={incident} save={(spanFrom, spanTo) => saveIncident({ ...incident, spanFrom, spanTo })} />
+        </details>
       ) : null}
     </fieldset>
   )

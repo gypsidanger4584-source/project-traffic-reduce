@@ -325,6 +325,48 @@ select {
   padding: 6px 8px;
 }
 
+.chips {
+  display: flex;
+  gap: 4px;
+}
+
+.chips button.on {
+  background: #111827;
+  color: #fff;
+  border-color: #111827;
+}
+
+.event-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-line button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+
+.kind-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #e23b3b;
+  flex: none;
+}
+
+.kind-dot.jam {
+  background: #e07a1f;
+}
+
+.kind-dot.accident {
+  background: #7a3ff2;
+}
+
 .lane-row {
   display: flex;
   flex-wrap: wrap;
