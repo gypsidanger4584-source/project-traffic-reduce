@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { LngLatBounds, Map, NavigationControl } from 'maplibre-gl'
 import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { bearingNear, clipBranch, directionMarks, expandRoad, loadRoadIndex, paintSpan, projectOnto, shapeOf, streetSegments } from '../services/roadNetwork'
+import { bearingNear, branchOf, clipBranch, directionMarks, expandRoad, loadRoadIndex, paintSpan, projectOnto, shapeOf, streetSegments } from '../services/roadNetwork'
 import type { ActiveTool, GeoPoint, IncidentKind, RoadClass, RoadProperties } from '../types'
 import {
   accidentPurple,
@@ -40,6 +40,8 @@ const laneZoom = 20
 const lanePitch = 80
 const streetZoom = 16.5
 const detailZoom = 17.5
+const eventOutlineZoom = 17.6
+const laneMarkZoom = 19
 const displayLaneMeters = 3.2
 const metersPerDegLat = 111320
 
@@ -113,6 +115,7 @@ export function RoadMap({
   onDetourBox: (origin: GeoPoint, destination: GeoPoint) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const zoomNode = useRef<HTMLDivElement>(null)
   const mapRef = useRef<Map | null>(null)
   const hovered = useRef<string | number | null>(null)
   const selected = useRef<string | number | null>(null)
@@ -183,6 +186,11 @@ export function RoadMap({
     })
     mapRef.current = map
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right')
+    const publishZoom = () => {
+      if (zoomNode.current) zoomNode.current.textContent = map.getZoom().toFixed(1)
+    }
+    map.on('zoom', publishZoom)
+    publishZoom()
 
     let dragFrom: GeoPoint | null = null
     let dragTo: GeoPoint | null = null
@@ -291,7 +299,7 @@ export function RoadMap({
           spanFrame = requestAnimationFrame(() => {
             spanFrame = 0
             if (!spanDrag || !spanPoint) return
-            const along = moveSpan(map, marksRef.current, spanDrag, spanPoint, false, selectedRoadRef.current?.edge_id.join('|') ?? null)
+            const along = moveSpan(map, marksRef.current, spanDrag, spanPoint, false, selectedRoadRef.current, closedLanesRef.current, routeCoordsRef.current)
             if (along != null) spanAlong = along
           })
         }
@@ -391,7 +399,7 @@ export function RoadMap({
       if (spanFrame) cancelAnimationFrame(spanFrame)
       spanFrame = 0
       map.dragPan.enable()
-      moveSpan(map, marksRef.current, { id: '', role: 'start' }, { lon: 0, lat: 0 }, true, selectedRoadRef.current?.edge_id.join('|') ?? null)
+      moveSpan(map, marksRef.current, { id: '', role: 'start' }, { lon: 0, lat: 0 }, true, selectedRoadRef.current, closedLanesRef.current, routeCoordsRef.current)
     }
 
     map.on('mousedown', onMouseDown)
@@ -512,7 +520,14 @@ export function RoadMap({
     syncOverlays(map, routeEdgeIds, routeCoords, detourCoords, detourEnds, marks, ends, tags, showLanes, closedLanes, selectedRoad)
   }, [routeEdgeIds, routeCoords, detourCoords, detourEnds, marks, ends, tags, showLanes, closedLanes, selectedRoad])
 
-  return <div ref={host} style={{ width: '100%', height: '100%' }} />
+  return (
+    <div className="map-host">
+      <div className="map-fill">
+        <div ref={host} className="map-canvas" />
+      </div>
+      <div ref={zoomNode} className="zoom-readout" />
+    </div>
+  )
 }
 
 function pickRoad(map: Map, point: MapMouseEvent['point'], alleys: boolean) {
@@ -533,8 +548,6 @@ function roadWidth(grade: RoadClass) {
     const width = stops[index + 1]
     flat.push(stops[index], [
       'case',
-      ['boolean', ['feature-state', 'selected'], false],
-      width * 2.5,
       ['boolean', ['feature-state', 'hover'], false],
       width * 1.85,
       width,
@@ -555,8 +568,6 @@ function surfaceColor() {
     'case',
     ['boolean', ['feature-state', 'hover'], false],
     hoverBlue,
-    ['boolean', ['feature-state', 'selected'], false],
-    routeBlue,
     base,
   ]
   return ['interpolate', ['linear'], ['zoom'], 16.5, tone(asphaltMid), 17.5, tone(asphalt)] as never
@@ -575,7 +586,7 @@ function surfaceWidth() {
   for (const zoom of streetZooms) {
     stops.push(zoom, [
       '*',
-      ['case', ['boolean', ['feature-state', 'selected'], false], 1.25, ['boolean', ['feature-state', 'hover'], false], 1.12, 1],
+      ['case', ['boolean', ['feature-state', 'hover'], false], 1.12, 1],
       pixelsFor(['*', ['get', 'lanes'], displayLaneMeters], zoom),
     ])
   }
@@ -586,6 +597,31 @@ function markOffset() {
   const stops: unknown[] = []
   for (const zoom of streetZooms) stops.push(zoom, pixelsFor(['get', 'offsetM'], zoom))
   return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as never
+}
+
+const seoulCos = Math.cos((37.5 * Math.PI) / 180)
+
+function stripPixels(meters: number, zoom: number) {
+  return (meters / seoulCos) * 2 ** zoom / earthPixels
+}
+
+function routeStripWidth() {
+  return ['interpolate', ['exponential', 2], ['zoom'], 10, 4, 14, 6, 16.5, stripPixels(displayLaneMeters, 16.5), 18, stripPixels(displayLaneMeters, 18), 20, stripPixels(displayLaneMeters, 20)] as never
+}
+
+function coloredRoadWidth() {
+  const wide = ['*', ['get', 'lanes'], displayLaneMeters]
+  return ['interpolate', ['exponential', 2], ['zoom'], 11, 6, 14, 8, 16.4, 10, 16.5, pixelsFor(wide, 16.5), 18, pixelsFor(wide, 18), 20, pixelsFor(wide, 20)] as never
+}
+
+function eventFillWidth() {
+  const wide = ['*', ['get', 'lanes'], displayLaneMeters]
+  return ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 8, 16.5, pixelsFor(wide, 16.5), eventOutlineZoom - 0.01, pixelsFor(wide, eventOutlineZoom - 0.01), eventOutlineZoom, 3, 20, 4] as never
+}
+
+function eventGapWidth() {
+  const wide = ['*', ['get', 'lanes'], displayLaneMeters]
+  return ['interpolate', ['linear'], ['zoom'], 11, 0, eventOutlineZoom - 0.01, 0, eventOutlineZoom, pixelsFor(wide, eventOutlineZoom), 19, pixelsFor(wide, 19), 20, pixelsFor(wide, 20)] as never
 }
 
 function setBox(map: Map, a: GeoPoint | null, b: GeoPoint | null, color = routeBlue) {
@@ -694,6 +730,7 @@ function ensureRoads(map: Map) {
   map.addSource('route', { type: 'geojson', data: emptyCollection })
   map.addSource('detour', { type: 'geojson', data: emptyCollection })
   map.addSource('jam', { type: 'geojson', data: emptyCollection })
+  map.addSource('street-select', { type: 'geojson', data: emptyCollection })
   map.addSource('street-surface', { type: 'geojson', data: emptyCollection })
   map.addSource('street-marks', { type: 'geojson', data: emptyCollection })
   map.addSource('stoplines', { type: 'geojson', data: stoplinesUrl })
@@ -719,7 +756,7 @@ function ensureRoads(map: Map) {
       'line-color': routeBlue,
       'line-blur': 5,
       'line-width': 14,
-      'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.35, 0],
+      'line-opacity': 0,
     },
   })
   map.addLayer({
@@ -731,14 +768,7 @@ function ensureRoads(map: Map) {
     paint: {
       'line-color': hoverOutline,
       'line-width': 7,
-      'line-opacity': [
-        'case',
-        ['boolean', ['feature-state', 'hover'], false],
-        1,
-        ['boolean', ['feature-state', 'selected'], false],
-        1,
-        0,
-      ],
+      'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0],
     },
   })
   map.addLayer({
@@ -749,14 +779,7 @@ function ensureRoads(map: Map) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': hoverOutline,
-      'line-opacity': [
-        'case',
-        ['boolean', ['feature-state', 'hover'], false],
-        1,
-        ['boolean', ['feature-state', 'selected'], false],
-        1,
-        0,
-      ],
+      'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0],
       'line-width': casingWidth(),
     },
   })
@@ -791,8 +814,6 @@ function ensureRoads(map: Map) {
       paint: {
         'line-color': [
           'case',
-          ['boolean', ['feature-state', 'selected'], false],
-          routeBlue,
           ['boolean', ['feature-state', 'hover'], false],
           '#4C6FD6',
           roadClassColor[grade],
@@ -843,12 +864,12 @@ function ensureRoads(map: Map) {
     id: 'street-edge',
     type: 'line',
     source: 'street-marks',
-    minzoom: detailZoom,
+    minzoom: laneMarkZoom,
     filter: ['==', ['get', 'kind'], 'edge'],
     layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
       'line-color': laneWhite,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 19, 1.6],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 19, 1.4, 21, 2.2],
       'line-offset': markOffset(),
     },
   })
@@ -856,13 +877,13 @@ function ensureRoads(map: Map) {
     id: 'street-dash',
     type: 'line',
     source: 'street-marks',
-    minzoom: detailZoom,
+    minzoom: laneMarkZoom,
     filter: ['==', ['get', 'kind'], 'lane'],
     layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
       'line-color': laneWhite,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 19, 1.6],
-      'line-dasharray': [2, 2],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 19, 1.6, 21, 2.4],
+      'line-dasharray': [1, 1.6],
       'line-offset': markOffset(),
     },
   })
@@ -870,12 +891,12 @@ function ensureRoads(map: Map) {
     id: 'street-center',
     type: 'line',
     source: 'street-marks',
-    minzoom: detailZoom,
+    minzoom: laneMarkZoom,
     filter: ['==', ['get', 'kind'], 'center'],
     layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
       'line-color': centerYellow,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1.4, 19, 2.4],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 19, 2.4, 21, 3.6],
       'line-offset': markOffset(),
     },
   })
@@ -907,6 +928,7 @@ function ensureRoads(map: Map) {
     type: 'fill',
     source: 'path-bands',
     minzoom: streetZoom,
+    maxzoom: detailZoom,
     paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.85 },
   })
   map.addLayer({
@@ -921,9 +943,8 @@ function ensureRoads(map: Map) {
     id: 'route-line',
     type: 'line',
     source: 'route',
-    maxzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': routeBlue, 'line-width': 4 },
+    paint: { 'line-color': routeBlue, 'line-width': routeStripWidth(), 'line-opacity': 0.92 },
   })
   map.addLayer({
     id: 'detour-casing',
@@ -937,9 +958,15 @@ function ensureRoads(map: Map) {
     id: 'detour-line',
     type: 'line',
     source: 'detour',
-    maxzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': detourGreen, 'line-width': 4 },
+    paint: { 'line-color': detourGreen, 'line-width': routeStripWidth(), 'line-opacity': 0.92 },
+  })
+  map.addLayer({
+    id: 'street-select',
+    type: 'line',
+    source: 'street-select',
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: { 'line-color': routeBlue, 'line-width': coloredRoadWidth(), 'line-opacity': 1 },
   })
   map.addLayer({
     id: 'jam-line',
@@ -948,9 +975,9 @@ function ensureRoads(map: Map) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
-      'line-width': 4,
-      'line-offset': markOffset(),
-      'line-opacity': 0.95,
+      'line-width': eventFillWidth(),
+      'line-gap-width': eventGapWidth(),
+      'line-opacity': 1,
     },
   })
   map.addLayer({
@@ -962,12 +989,16 @@ function ensureRoads(map: Map) {
   })
   map.addLayer({
     id: 'lane-bands',
-    type: 'fill',
+    type: 'line',
     source: 'lane-bands',
-    minzoom: 16,
+    minzoom: laneMarkZoom,
+    filter: ['==', ['get', 'closed'], '1'],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: {
-      'fill-color': ['coalesce', ['get', 'color'], jamRed],
-      'fill-opacity': ['case', ['==', ['get', 'closed'], '1'], 0.42, 0.06],
+      'line-color': ['coalesce', ['get', 'color'], jamRed],
+      'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, pixelsFor(displayLaneMeters, 16), 18, pixelsFor(displayLaneMeters, 18), 20, pixelsFor(displayLaneMeters, 20)] as never,
+      'line-offset': markOffset(),
+      'line-opacity': ['case', ['==', ['get', 'closed'], '1'], 0.8, 0],
     },
   })
   map.addLayer({
@@ -987,6 +1018,7 @@ function ensureRoads(map: Map) {
     type: 'symbol',
     source: 'flow-arrows',
     minzoom: 13,
+    maxzoom: detailZoom,
     layout: {
       'icon-image': 'route-arrow',
       'icon-size': 0.7,
@@ -1089,6 +1121,7 @@ function ensureRoads(map: Map) {
     source: 'grid-box',
     paint: { 'line-color': ['coalesce', ['get', 'color'], routeBlue], 'line-width': 2, 'line-dasharray': [2, 1] },
   })
+  if (map.getLayer('lane-bands') && map.getLayer('street-edge')) map.moveLayer('lane-bands', 'street-edge')
 }
 
 function applyLayers(map: Map, show: { arterial: boolean; local: boolean; alley: boolean; events: boolean }) {
@@ -1132,11 +1165,7 @@ function syncOverlays(
   const handleSource = map.getSource('incident-handle') as GeoJSONSource | undefined
   const spanSource = map.getSource('span-handles') as GeoJSONSource | undefined
   if (!route || !detour || !jam || !endSource || !tagSource || !laneSource || !bandSource || !handleSource || !spanSource) return
-  route.setData(
-    routeCoords && routeCoords.length >= 2
-      ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeCoords } }
-      : linesFor(map, new Set(routeEdgeIds)),
-  )
+  route.setData(routeFeatures(routeCoords, routeEdgeIds, marks, map))
   detour.setData(
     detourCoords && detourCoords.length >= 2
       ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: detourCoords } }
@@ -1144,6 +1173,7 @@ function syncOverlays(
   )
   const drawn = drawnMarks(marks)
   jam.setData({ type: 'FeatureCollection', features: drawn.lines })
+  paintSelection(map, road, marks)
   const endFeatures = []
   if (ends) {
     endFeatures.push(pointFeature(ends.origin.point, { role: 'origin', label: ends.origin.label }))
@@ -1158,18 +1188,12 @@ function syncOverlays(
   const eventSource = map.getSource('event-bands') as GeoJSONSource | undefined
   const flowSource = map.getSource('flow-arrows') as GeoJSONSource | undefined
   if (pathSource && eventSource && flowSource) {
-    const pathFeatures = []
-    const eventFeatures = []
     const flowFeatures = []
-    if (routeCoords && routeCoords.length >= 2) pathFeatures.push(ribbonFeature(routeCoords, 1.6, routeBlue))
     if (detourCoords && detourCoords.length >= 2) {
-      pathFeatures.push(ribbonFeature(detourCoords, 1.6, detourGreen))
       for (const mark of directionMarks(detourCoords, 45)) {
         flowFeatures.push(pointFeature({ lon: mark.coord[0], lat: mark.coord[1] }, { bearing: String(mark.bearing) }))
       }
     }
-    const selectedKey = road ? road.edge_id.join('|') : null
-    eventFeatures.push(...eventRibbons(marks.filter((mark) => mark.edgeIds.join('|') === selectedKey)))
     for (const mark of marks) {
       const clip = paintSpan(mark.edgeIds, mark.fromM, mark.toM)
       if (!clip) continue
@@ -1177,8 +1201,8 @@ function syncOverlays(
         flowFeatures.push(pointFeature({ lon: arrow.coord[0], lat: arrow.coord[1] }, { bearing: String(arrow.bearing) }))
       }
     }
-    pathSource.setData({ type: 'FeatureCollection', features: pathFeatures.filter((feature) => feature != null) })
-    eventSource.setData({ type: 'FeatureCollection', features: eventFeatures.filter((feature) => feature != null) })
+    pathSource.setData(emptyCollection)
+    eventSource.setData(emptyCollection)
     flowSource.setData({ type: 'FeatureCollection', features: flowFeatures })
   }
   handleSource.setData({ type: 'FeatureCollection', features: drawn.mains })
@@ -1190,12 +1214,8 @@ function syncOverlays(
       return { ...feature, properties: { ...feature.properties, label: tag?.label ?? '' } }
     }),
   })
-  const active = showLanes && road ? marks.find((mark) => mark.kind !== 'jam' && mark.edgeIds.join('|') === road.edge_id.join('|')) : undefined
-  const clip = active ? paintSpan(active.edgeIds, active.fromM, active.toM) : null
-  const color = active ? eventColor(active.kind) : jamRed
-  const lanes = clip ? laneGeometryFrom(clip.coords, road?.numLanes ?? [], closedLanes, color) : null
   laneSource.setData(emptyCollection)
-  bandSource.setData(lanes ? lanes.bands : emptyCollection)
+  paintLaneStrips(map, marks, showLanes ? road : null, closedLanes)
 }
 
 function drawnMarks(marks: Mark[]) {
@@ -1213,7 +1233,7 @@ function drawnMarks(marks: Mark[]) {
       properties: {
         kind: mark.kind,
         id: mark.id,
-        offsetM: (Math.max(lanes, 1) * displayLaneMeters) / 2 + 1.2,
+        lanes: Math.max(lanes, 1),
         cosLat: Math.cos(((mid?.[1] ?? 37.5) * Math.PI) / 180),
       },
       geometry: { type: 'LineString', coordinates: clip.coords },
@@ -1225,29 +1245,170 @@ function drawnMarks(marks: Mark[]) {
   return { lines, mains, ends }
 }
 
-function eventRibbons(marks: Mark[]) {
-  const features = []
-  for (const mark of marks) {
-    const clip = paintSpan(mark.edgeIds, mark.fromM, mark.toM)
-    if (!clip) continue
-    const shape = shapeOf(mark.edgeIds)
-    const lanes = shape ? shape.numLanes.reduce((sum, count) => sum + count, 0) : 2
-    const half = Math.max(1.6, (lanes * displayLaneMeters) / 2)
-    const ribbon = ribbonFeature(clip.coords, half, eventColor(mark.kind))
-    if (ribbon) features.push(ribbon)
+function routeFeatures(routeCoords: number[][] | null, routeEdgeIds: string[], marks: Mark[], map: Map) {
+  if (!routeCoords || routeCoords.length < 2) return linesFor(map, new Set(routeEdgeIds))
+  const parts = routeWithoutEvents(routeCoords, marks)
+  return {
+    type: 'FeatureCollection' as const,
+    features: parts.map((coords) => ({
+      type: 'Feature' as const,
+      properties: {},
+      geometry: { type: 'LineString' as const, coordinates: coords },
+    })),
   }
-  return features
 }
 
-function paintMarkGeometry(map: Map, marks: Mark[], selectedKey: string | null) {
+function routeWithoutEvents(coords: number[][], marks: Mark[]) {
+  let parts = [coords]
+  for (const mark of marks) {
+    const clip = clipBranch(mark.edgeIds, mark.fromM, mark.toM)
+    if (!clip) continue
+    parts = parts.flatMap((line) => subtractNear(line, clip.coords))
+  }
+  return parts.filter((line) => line.length >= 2)
+}
+
+function subtractNear(line: number[][], span: number[][]) {
+  const near = line.map((point) => spanDistance(point, span) <= 12)
+  if (!near.some(Boolean)) return [line]
+  const parts: number[][][] = []
+  let run: number[][] = []
+  for (let index = 0; index < line.length; index++) {
+    if (near[index]) {
+      if (run.length >= 2) parts.push(run)
+      run = []
+      continue
+    }
+    run.push(line[index])
+  }
+  if (run.length >= 2) parts.push(run)
+  return parts
+}
+
+function spanDistance(point: number[], span: number[][]) {
+  let best = Infinity
+  for (let index = 1; index < span.length; index++) best = Math.min(best, segmentDistance(point, span[index - 1], span[index]))
+  return best
+}
+
+function segmentDistance(point: number[], a: number[], b: number[]) {
+  const abx = b[0] - a[0]
+  const aby = b[1] - a[1]
+  const denom = abx * abx + aby * aby || 1
+  const t = Math.min(1, Math.max(0, ((point[0] - a[0]) * abx + (point[1] - a[1]) * aby) / denom))
+  return metersBetween(point, [a[0] + abx * t, a[1] + aby * t])
+}
+
+function metersBetween(a: number[], b: number[]) {
+  const lat = (((a[1] + b[1]) / 2) * Math.PI) / 180
+  const dx = (a[0] - b[0]) * metersPerDegLat * Math.cos(lat)
+  const dy = (a[1] - b[1]) * metersPerDegLat
+  return Math.hypot(dx, dy)
+}
+
+function paintSelection(map: Map, road: RoadProperties | null, marks: Mark[]) {
+  const source = map.getSource('street-select') as GeoJSONSource | undefined
+  if (!source) return
+  if (!road) {
+    source.setData(emptyCollection)
+    return
+  }
+  const whole = clipBranch(road.edge_id, 0, null)
+  if (!whole) {
+    source.setData(emptyCollection)
+    return
+  }
+  const branch = branchOf(road.edge_id)
+  const cuts = marks
+    .filter((mark) => branch != null && branchOf(mark.edgeIds) === branch)
+    .map((mark) => clipBranch(mark.edgeIds, mark.fromM, mark.toM))
+    .flatMap((clip) => (clip ? [[clip.fromM, clip.toM] as [number, number]] : []))
+    .sort((a, b) => a[0] - b[0])
+  const merged: [number, number][] = []
+  for (const cut of cuts) {
+    const last = merged[merged.length - 1]
+    if (last && cut[0] <= last[1]) last[1] = Math.max(last[1], cut[1])
+    else merged.push([cut[0], cut[1]])
+  }
+  const features = []
+  let cursor = 0
+  for (const [from, to] of merged) {
+    if (from - cursor > 1.5) {
+      const piece = roadLine(road.edge_id, cursor, from)
+      if (piece) features.push(piece)
+    }
+    cursor = Math.max(cursor, to)
+  }
+  if (whole.lengthM - cursor > 1.5) {
+    const piece = roadLine(road.edge_id, cursor, whole.lengthM)
+    if (piece) features.push(piece)
+  }
+  source.setData({ type: 'FeatureCollection', features })
+}
+
+function roadLine(edgeIds: string[], fromM: number, toM: number) {
+  const clip = clipBranch(edgeIds, fromM, toM)
+  if (!clip || clip.coords.length < 2) return null
+  const shape = shapeOf(edgeIds)
+  const lanes = shape ? shape.numLanes.reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0) : 2
+  const mid = clip.coords[Math.floor(clip.coords.length / 2)] ?? clip.coords[0]
+  return {
+    type: 'Feature' as const,
+    properties: { lanes: Math.max(lanes, 1), cosLat: Math.cos((((mid?.[1] ?? 37.5) * Math.PI) / 180)) },
+    geometry: { type: 'LineString' as const, coordinates: clip.coords },
+  }
+}
+
+function paintLaneStrips(map: Map, marks: Mark[], road: RoadProperties | null, closedLanes: number[]) {
+  const source = map.getSource('lane-bands') as GeoJSONSource | undefined
+  if (!source) return
+  const active = road ? marks.find((mark) => mark.kind !== 'jam' && mark.edgeIds.join('|') === road.edge_id.join('|')) : undefined
+  const clip = active ? paintSpan(active.edgeIds, active.fromM, active.toM) : null
+  if (!active || !clip) {
+    source.setData(emptyCollection)
+    return
+  }
+  const total = road ? road.numLanes.reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0) : 0
+  if (total <= 0) {
+    source.setData(emptyCollection)
+    return
+  }
+  const mid = clip.coords[Math.floor(clip.coords.length / 2)] ?? clip.coords[0]
+  const cosLat = Math.cos((((mid?.[1] ?? 37.5) * Math.PI) / 180))
+  const color = eventColor(active.kind)
+  const features = []
+  for (let index = 0; index < total; index++) {
+    features.push({
+      type: 'Feature' as const,
+      properties: {
+        lane: String(index),
+        laneId: String(index),
+        closed: closedLanes.includes(index) ? '1' : '0',
+        color,
+        offsetM: (index - (total - 1) / 2) * displayLaneMeters,
+        cosLat,
+      },
+      geometry: { type: 'LineString' as const, coordinates: clip.coords },
+    })
+  }
+  source.setData({ type: 'FeatureCollection', features })
+}
+
+function paintMarkGeometry(
+  map: Map,
+  marks: Mark[],
+  road: RoadProperties | null,
+  closedLanes: number[],
+  routeCoords: number[][] | null,
+) {
   const drawn = drawnMarks(marks)
   ;(map.getSource('jam') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.lines })
   ;(map.getSource('span-handles') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.ends })
   ;(map.getSource('incident-handle') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.mains })
-  ;(map.getSource('event-bands') as GeoJSONSource | undefined)?.setData({
-    type: 'FeatureCollection',
-    features: eventRibbons(marks.filter((mark) => mark.edgeIds.join('|') === selectedKey)),
-  })
+  paintSelection(map, road, marks)
+  const route = map.getSource('route') as GeoJSONSource | undefined
+  if (route && routeCoords && routeCoords.length >= 2) route.setData(routeFeatures(routeCoords, [], marks, map))
+  paintLaneStrips(map, marks, road, closedLanes)
 }
 
 function moveSpan(
@@ -1256,10 +1417,12 @@ function moveSpan(
   drag: { id: string; role: 'start' | 'end' },
   point: GeoPoint,
   reset = false,
-  selectedKey: string | null = null,
+  road: RoadProperties | null = null,
+  closedLanes: number[] = [],
+  routeCoords: number[][] | null = null,
 ) {
   if (reset) {
-    paintMarkGeometry(map, marks, selectedKey)
+    paintMarkGeometry(map, marks, road, closedLanes, routeCoords)
     return null
   }
   const mark = marks.find((item) => item.id === drag.id)
@@ -1275,7 +1438,9 @@ function moveSpan(
   paintMarkGeometry(
     map,
     marks.map((item) => (item.id === mark.id ? { ...item, fromM, toM } : item)),
-    selectedKey,
+    road,
+    closedLanes,
+    routeCoords,
   )
   return drag.role === 'start' ? fromM : toM
 }
@@ -1334,17 +1499,6 @@ function paintStreetLines(map: Map) {
   console.info(`street lines ${roads.length} marks ${dividers.length} ms ${(performance.now() - started).toFixed(1)}`)
 }
 
-function ribbonFeature(coords: number[][], half: number, color: string) {
-  if (coords.length < 2 || half <= 0) return null
-  const left = offsetLine(coords, half)
-  const right = offsetLine(coords, -half)
-  return {
-    type: 'Feature' as const,
-    properties: { color },
-    geometry: { type: 'Polygon' as const, coordinates: [[...left, ...[...right].reverse(), left[0]]] },
-  }
-}
-
 function buildingAt(map: Map, point: MapMouseEvent['point']) {
   if (!map.getLayer('block-buildings')) return ''
   const hit = map.queryRenderedFeatures(point, { layers: ['block-buildings'] })[0]
@@ -1355,60 +1509,6 @@ function buildingAt(map: Map, point: MapMouseEvent['point']) {
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   return ''
-}
-
-function laneGeometryFrom(coords: number[][], numLanes: number[], closed: number[], color: string) {
-  const total = numLanes.reduce((sum, count) => sum + (Number.isFinite(count) ? count : 0), 0)
-  const bands: { type: 'Feature'; properties: Record<string, string>; geometry: { type: 'Polygon'; coordinates: number[][][] } }[] = []
-  if (total <= 0) return { bands: emptyCollection }
-  for (let index = 0; index < total; index++) {
-    const center = (index - (total - 1) / 2) * displayLaneMeters
-    const left = offsetLine(coords, center + displayLaneMeters / 2)
-    const right = offsetLine(coords, center - displayLaneMeters / 2)
-    bands.push({
-      type: 'Feature',
-      properties: { lane: String(index), laneId: String(index), closed: closed.includes(index) ? '1' : '0', color },
-      geometry: { type: 'Polygon', coordinates: [[...left, ...[...right].reverse(), left[0]]] },
-    })
-  }
-  return { bands: { type: 'FeatureCollection' as const, features: bands } }
-}
-
-function offsetLine(coords: number[][], meters: number): number[][] {
-  const out: number[][] = []
-  for (let index = 0; index < coords.length; index++) {
-    const curr = coords[index]
-    if (index === 0 || index === coords.length - 1) {
-      const a = index === 0 ? curr : coords[index - 1]
-      const b = index === 0 ? coords[index + 1] : curr
-      out.push(shiftBy(curr, sideNormal(a, b), meters))
-      continue
-    }
-    const n1 = sideNormal(coords[index - 1], curr)
-    const n2 = sideNormal(curr, coords[index + 1])
-    const dot = n1[0] * n2[0] + n1[1] * n2[1]
-    if (dot < 0.85) {
-      out.push(shiftBy(curr, n1, meters))
-      out.push(shiftBy(curr, n2, meters))
-      continue
-    }
-    const len = Math.hypot(n1[0] + n2[0], n1[1] + n2[1]) || 1
-    out.push(shiftBy(curr, [(n1[0] + n2[0]) / len, (n1[1] + n2[1]) / len], meters))
-  }
-  return out
-}
-
-function sideNormal(a: number[], b: number[]): [number, number] {
-  const lat = (a[1] + b[1]) / 2
-  const dx = (b[0] - a[0]) * Math.cos((lat * Math.PI) / 180)
-  const dy = b[1] - a[1]
-  const len = Math.hypot(dx, dy) || 1
-  return [-dy / len, dx / len]
-}
-
-function shiftBy(coord: number[], normal: [number, number], meters: number) {
-  const lonScale = metersPerDegLat * Math.cos((coord[1] * Math.PI) / 180)
-  return [coord[0] + (normal[0] * meters) / lonScale, coord[1] + (normal[1] * meters) / metersPerDegLat]
 }
 
 function linesFor(map: Map, want: Set<string>) {
