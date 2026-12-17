@@ -68,6 +68,14 @@ export function peekRoadIndex() {
   return ready
 }
 
+export function roadByEdge(edgeIds: string[]) {
+  const index = ready
+  if (!index) return null
+  const key = edgeIds.join('|')
+  const piece = index.pieces.find((item) => item.edgeIds.join('|') === key || item.edgeIds.some((id) => edgeIds.includes(id)))
+  return piece?.props ?? null
+}
+
 export function buildRoadIndex(
   features: { properties: RoadProperties; geometry: { type: string; coordinates: number[][] } }[],
 ): RoadIndex {

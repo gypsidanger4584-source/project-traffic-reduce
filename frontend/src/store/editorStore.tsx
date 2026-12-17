@@ -37,6 +37,7 @@ interface EditorStore {
   undo: () => void
   reset: () => void
   clear: () => void
+  replaceScenario: (next: Scenario) => void
 }
 
 const EditorContext = createContext<EditorStore | null>(null)
@@ -134,6 +135,7 @@ export function EditorStoreProvider({ children }: { children: ReactNode }) {
       undo,
       reset,
       clear,
+      replaceScenario: (next) => update(() => next),
     }),
     [scenario, activeTool, selectedRoad, selectedPoint, clear, manualClick, undo, reset, update],
   )

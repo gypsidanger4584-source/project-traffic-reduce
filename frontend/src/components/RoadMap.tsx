@@ -58,6 +58,10 @@ type NamedEnd = { point: GeoPoint; label: string }
 export function RoadMap({
   active,
   showAlleys,
+  showArterial,
+  showLocal,
+  showEvents,
+  focus,
   showBasemap,
   activeTool,
   selectedRoad,
@@ -82,6 +86,10 @@ export function RoadMap({
 }: {
   active: boolean
   showAlleys: boolean
+  showArterial: boolean
+  showLocal: boolean
+  showEvents: boolean
+  focus: { lon: number; lat: number; token: number } | null
   showBasemap: boolean
   activeTool: ActiveTool
   selectedRoad: RoadProperties | null
@@ -109,6 +117,9 @@ export function RoadMap({
   const hovered = useRef<string | number | null>(null)
   const selected = useRef<string | number | null>(null)
   const showAlleysRef = useRef(showAlleys)
+  const showArterialRef = useRef(showArterial)
+  const showLocalRef = useRef(showLocal)
+  const showEventsRef = useRef(showEvents)
   const showBasemapRef = useRef(showBasemap)
   const toolRef = useRef(activeTool)
   const onSelectRef = useRef(onSelect)
@@ -132,6 +143,9 @@ export function RoadMap({
   const pickRef = useRef(pickEnd)
   const laneRefresh = useRef<(() => void) | null>(null)
   showAlleysRef.current = showAlleys
+  showArterialRef.current = showArterial
+  showLocalRef.current = showLocal
+  showEventsRef.current = showEvents
   showBasemapRef.current = showBasemap
   toolRef.current = activeTool
   onSelectRef.current = onSelect
@@ -410,7 +424,12 @@ export function RoadMap({
       if (dead) return
       quietBasemap(map, showBasemapRef.current)
       ensureRoads(map)
-      applyAlley(map, showAlleysRef.current)
+      applyLayers(map, {
+        arterial: showArterialRef.current,
+        local: showLocalRef.current,
+        alley: showAlleysRef.current,
+        events: showEventsRef.current,
+      })
       syncOverlays(map, routeIdsRef.current, routeCoordsRef.current, detourCoordsRef.current, detourEndsRef.current, marksRef.current, endsRef.current, tagsRef.current, showLanesRef.current, closedLanesRef.current, selectedRoadRef.current)
       refreshLanes()
       if (fitted) return
@@ -452,9 +471,19 @@ export function RoadMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
-    applyAlley(map, showAlleys)
+    applyLayers(map, { arterial: showArterial, local: showLocal, alley: showAlleys, events: showEvents })
     laneRefresh.current?.()
-  }, [showAlleys])
+  }, [showAlleys, showArterial, showLocal, showEvents])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !focus) return
+    map.easeTo({
+      center: [focus.lon, focus.lat],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 700,
+    })
+  }, [focus])
 
   useEffect(() => {
     const map = mapRef.current
@@ -1062,14 +1091,21 @@ function ensureRoads(map: Map) {
   })
 }
 
-function applyAlley(map: Map, show: boolean) {
-  const visibility = show ? 'visible' : 'none'
-  for (const id of ['roads-alley', 'roads-hit-alley', 'junctions-alley']) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility)
+function applyLayers(map: Map, show: { arterial: boolean; local: boolean; alley: boolean; events: boolean }) {
+  for (const grade of grades) {
+    const visibility = show[grade] ? 'visible' : 'none'
+    for (const id of [`roads-${grade}`, `roads-hit-${grade}`, `junctions-${grade}`]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility)
+    }
   }
-  const filter = show ? null : (['!=', ['get', 'roadClass'], 'alley'] as never)
+  const hidden = grades.filter((grade) => !show[grade])
+  const filter = hidden.length === 0 ? null : (['!', ['in', ['get', 'roadClass'], ['literal', hidden]]] as never)
   for (const id of ['street-casing', 'street-surface', 'street-edge', 'street-dash', 'street-center', 'street-stops']) {
     if (map.getLayer(id)) map.setFilter(id, filter)
+  }
+  const events = show.events ? 'visible' : 'none'
+  for (const id of ['jam-line', 'event-bands', 'lane-bands', 'incident-handle', 'span-handles', 'tag-dot', 'tag-label']) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', events)
   }
 }
 

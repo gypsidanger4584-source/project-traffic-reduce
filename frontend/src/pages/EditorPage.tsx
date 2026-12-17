@@ -4,11 +4,11 @@ import { RoadMap } from '../components/RoadMap'
 import { HOTKEY_HINTS, toolLabel } from '../hotkeys'
 import { ROUTE_OD_ID } from '../services/editorApi'
 import { searchPlaces, type PlaceHit } from '../services/placeSearch'
-import { clipBranch, loadRoadIndex, nearestRoad, shortestPath, type RouteBox } from '../services/roadNetwork'
+import { clipBranch, loadRoadIndex, nearestRoad, roadByEdge, shortestPath, type RouteBox } from '../services/roadNetwork'
 import { NotImplementedSimulationApi } from '../services/simulationApi'
 import { roadClassColor, roadClassLabel, roadsUrl } from '../services/roadLayer'
 import { EditorStoreProvider, useEditorStore } from '../store/editorStore'
-import type { ControlMode, GeoPoint, RoadClass, RoadProperties } from '../types'
+import type { ControlMode, GeoPoint, RoadClass, RoadProperties, Scenario } from '../types'
 
 const api = new NotImplementedSimulationApi()
 
@@ -32,6 +32,11 @@ export function EditorPage({ active }: { active: boolean }) {
 function EditorLayout({ active }: { active: boolean }) {
   const store = useEditorStore()
   const [showAlleys, setShowAlleys] = useState(false)
+  const [showArterial, setShowArterial] = useState(true)
+  const [showLocal, setShowLocal] = useState(true)
+  const [showEvents, setShowEvents] = useState(true)
+  const [focus, setFocus] = useState<{ lon: number; lat: number; token: number } | null>(null)
+  const [fileNote, setFileNote] = useState('')
   const [showBasemap, setShowBasemap] = useState(true)
   const [counts, setCounts] = useState<Record<RoadClass, number>>({ arterial: 0, local: 0, alley: 0 })
   const [runNote, setRunNote] = useState('결과는 아직 없다')
@@ -136,9 +141,39 @@ function EditorLayout({ active }: { active: boolean }) {
           ))}
         </div>
         <label className="check">
-          <input type="checkbox" checked={showAlleys} onChange={(event) => setShowAlleys(event.target.checked)} />
-          골목 표시
+          <input type="checkbox" checked={showArterial} onChange={(event) => setShowArterial(event.target.checked)} />
+          간선
         </label>
+        <label className="check">
+          <input type="checkbox" checked={showLocal} onChange={(event) => setShowLocal(event.target.checked)} />
+          이면도로
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={showAlleys} onChange={(event) => setShowAlleys(event.target.checked)} />
+          골목
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={showEvents} onChange={(event) => setShowEvents(event.target.checked)} />
+          이벤트
+        </label>
+        <div className="row">
+          <button type="button" onClick={() => saveScenario(store.scenario, setFileNote)}>
+            저장
+          </button>
+          <button type="button" onClick={() => loadScenario(store.replaceScenario, setFileNote)}>
+            불러오기
+          </button>
+        </div>
+        {fileNote ? <div className="muted">{fileNote}</div> : null}
+        <EventList
+          incidents={store.scenario.incidents}
+          onOpen={(item) => {
+            if (item.point) setFocus({ lon: item.point.lon, lat: item.point.lat, token: Date.now() })
+            const road = roadByEdge(item.edgeIds)
+            if (road && item.point) store.selectRoad(road, item.point)
+          }}
+          onDrop={(item) => store.dropIncident(item.edgeIds.join('|'))}
+        />
         <label className="check">
           <input
             type="checkbox"
@@ -153,6 +188,7 @@ function EditorLayout({ active }: { active: boolean }) {
           picking={pick}
           onPick={setPick}
           onCommit={(end, hit) => {
+            setFocus({ lon: hit.point.lon, lat: hit.point.lat, token: Date.now() })
             if (end === 'origin') {
               setOriginLabel(hit.label)
               setDraftOrigin(hit.point)
@@ -195,6 +231,10 @@ function EditorLayout({ active }: { active: boolean }) {
         <RoadMap
           active={active}
           showAlleys={showAlleys}
+          showArterial={showArterial}
+          showLocal={showLocal}
+          showEvents={showEvents}
+          focus={focus}
           showBasemap={showBasemap}
           activeTool={store.activeTool}
           selectedRoad={selected}
@@ -448,6 +488,59 @@ function projectMeters(point: GeoPoint | null, clip: { start: GeoPoint; end: Geo
   if (len === 0 || span <= 0) return clip.fromM
   const t = ((point.lon - clip.start.lon) * dx + (point.lat - clip.start.lat) * dy) / len
   return clip.fromM + Math.min(1, Math.max(0, t)) * span
+}
+
+const scenarioKey = 'ptr.scenario'
+
+function saveScenario(scenario: Scenario, setNote: (note: string) => void) {
+  localStorage.setItem(scenarioKey, JSON.stringify(scenario))
+  setNote('이 브라우저에 저장함')
+}
+
+function loadScenario(replace: (next: Scenario) => void, setNote: (note: string) => void) {
+  const raw = localStorage.getItem(scenarioKey)
+  if (!raw) {
+    setNote('저장된 시나리오 없음')
+    return
+  }
+  try {
+    const parsed = JSON.parse(raw) as Scenario
+    if (!parsed || !Array.isArray(parsed.incidents) || !Array.isArray(parsed.ods) || typeof parsed.id !== 'string') {
+      setNote('저장 파일을 읽지 못함')
+      return
+    }
+    replace(parsed)
+    setNote('불러옴')
+  } catch {
+    setNote('저장 파일을 읽지 못함')
+  }
+}
+
+function EventList({
+  incidents,
+  onOpen,
+  onDrop,
+}: {
+  incidents: Scenario['incidents']
+  onOpen: (item: Scenario['incidents'][number]) => void
+  onDrop: (item: Scenario['incidents'][number]) => void
+}) {
+  return (
+    <div className="card">
+      <strong>이벤트 {incidents.length}</strong>
+      {incidents.length === 0 ? <div className="muted">없음</div> : null}
+      {incidents.map((item) => (
+        <div className="row" key={item.id}>
+          <button type="button" onClick={() => onOpen(item)}>
+            {tagLabel(item.kind)} {item.spanFrom?.roadName || '도로'}
+          </button>
+          <button type="button" onClick={() => onDrop(item)}>
+            삭제
+          </button>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function tagLabel(kind: 'construction' | 'accident' | 'jam') {
