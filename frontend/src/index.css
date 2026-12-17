@@ -508,6 +508,7 @@ select {
 }
 
 .key-hint {
+  z-index: 3;
   right: 12px;
   bottom: 12px;
   padding: 8px 10px;
