@@ -41,6 +41,12 @@ NET = os.environ.get("PTR_NET") or (_PREFERRED if os.path.exists(_PREFERRED) els
 OUT_DIR = os.path.join(HERE, "..", "frontend", "public", "data")
 ROADS_OUT = os.path.join(OUT_DIR, "roads.geojson")
 JUNCTIONS_OUT = os.path.join(OUT_DIR, "junctions.geojson")
+LANES_OUT = os.path.join(OUT_DIR, "lanes.geojson")
+BUS_OUT = os.path.join(OUT_DIR, "bus-lanes.geojson")
+CROSSINGS_OUT = os.path.join(OUT_DIR, "crossings.geojson")
+STOPLINES_OUT = os.path.join(OUT_DIR, "stoplines.geojson")
+# Crossing/walkingArea tags are absent in seoul-south.net.xml. Leave this off so we do not invent stripes.
+GUESS_CROSSWALKS = False
 
 
 def lonlat(net, x, y):
@@ -350,6 +356,122 @@ def build_junctions(net):
     return features
 
 
+def allow_text(lane):
+    perms = lane.getPermissions() or []
+    if isinstance(perms, str):
+        names = [part for part in perms.split() if part]
+    else:
+        names = sorted(str(part) for part in perms)
+    return " ".join(names)
+
+
+def lane_feature(net, lane, kind):
+    coords = [lonlat(net, x, y) for x, y in lane.getShape()]
+    if len(coords) < 2:
+        return None
+    allow = allow_text(lane)
+    names = set(allow.split())
+    return {
+        "type": "Feature",
+        "properties": {
+            "laneId": lane.getID(),
+            "edgeId": lane.getEdge().getID(),
+            "index": lane.getIndex(),
+            "width": round(float(lane.getWidth() or 0), 2),
+            "allow": allow,
+            "bus": "bus" in names and "passenger" not in names,
+            "type": kind,
+        },
+        "geometry": {"type": "LineString", "coordinates": coords},
+    }
+
+
+def stop_feature(net, lane):
+    shape = list(lane.getShape())
+    if len(shape) < 2:
+        return None
+    x1, y1 = shape[-2]
+    x2, y2 = shape[-1]
+    dx, dy = x2 - x1, y2 - y1
+    length = math.hypot(dx, dy) or 1.0
+    half = float(lane.getWidth() or 3.2) / 2
+    px, py = -dy / length * half, dx / length * half
+    return {
+        "type": "Feature",
+        "properties": {
+            "laneId": lane.getID(),
+            "edgeId": lane.getEdge().getID(),
+            "index": lane.getIndex(),
+            "width": round(half * 2, 2),
+        },
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [lonlat(net, x2 - px, y2 - py), lonlat(net, x2 + px, y2 + py)],
+        },
+    }
+
+
+def build_lane_layers(net, edges):
+    lanes = []
+    stops = []
+    internal = 0
+    sample = []
+    seen = {edge.getID() for edge in edges}
+    for edge in edges:
+        for lane in edge.getLanes():
+            feature = lane_feature(net, lane, "plain")
+            if feature is None:
+                continue
+            lanes.append(feature)
+            stop = stop_feature(net, lane)
+            if stop is not None:
+                stops.append(stop)
+    for edge in net.getEdges():
+        if not edge.getID().startswith(":"):
+            continue
+        internal += 1
+        if len(sample) >= 400:
+            continue
+        lane = edge.getLanes()[0] if edge.getLanes() else None
+        if lane is None:
+            continue
+        feature = lane_feature(net, lane, "internal")
+        if feature is not None:
+            sample.append(feature)
+    print(f"plain_lanes {len(lanes)} plain_edges {len(seen)} internal_edges_skipped {internal}")
+    if sample:
+        blob = json.dumps(sample, ensure_ascii=False, separators=(",", ":"))
+        estimate = int(len(blob) / len(sample) * internal)
+        print(f"internal_lane_file_estimate_bytes {estimate} sample {len(sample)}")
+        print("internal lanes omitted from lanes.geojson: estimate is too large for the map and for git. pmtiles later.")
+    return lanes, stops
+
+
+def crossing_features(net):
+    if not GUESS_CROSSWALKS:
+        print("crossings 0 walking_areas 0 guess off")
+        return []
+    features = []
+    for node in net.getNodes():
+        for name in ("getCrossings", "getWalkingAreas"):
+            getter = getattr(node, name, None)
+            if getter is None:
+                continue
+            for item in getter():
+                shape = getattr(item, "getShape", lambda: [])()
+                coords = [lonlat(net, x, y) for x, y in shape]
+                if len(coords) < 2:
+                    continue
+                features.append(
+                    {
+                        "type": "Feature",
+                        "properties": {"id": getattr(item, "getID", lambda: "")(), "kind": name},
+                        "geometry": {"type": "LineString", "coordinates": coords},
+                    }
+                )
+    return features
+
+
 def write(path, features):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -392,11 +514,20 @@ def main():
             )
 
     junctions = build_junctions(net)
+    lanes, stops = build_lane_layers(net, edges)
+    crossings = crossing_features(net)
 
     write(ROADS_OUT, roads)
     write(JUNCTIONS_OUT, junctions)
+    write(LANES_OUT, lanes)
+    write(BUS_OUT, [feature for feature in lanes if feature["properties"]["bus"]])
+    write(CROSSINGS_OUT, crossings)
+    write(STOPLINES_OUT, stops)
     print(f"edges_in_bbox {len(edges)} paired {paired} road_features {len(roads)} junctions {len(junctions)}")
-    print(f"roads {os.path.getsize(ROADS_OUT)} junctions {os.path.getsize(JUNCTIONS_OUT)}")
+    print(
+        f"roads {os.path.getsize(ROADS_OUT)} junctions {os.path.getsize(JUNCTIONS_OUT)} "
+        f"lanes {os.path.getsize(LANES_OUT)} crossings {os.path.getsize(CROSSINGS_OUT)} stoplines {os.path.getsize(STOPLINES_OUT)}"
+    )
 
 
 if __name__ == "__main__":
