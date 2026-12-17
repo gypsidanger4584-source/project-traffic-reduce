@@ -9,6 +9,7 @@ export default function App() {
   const [page, setPage] = useState<Page>('editor')
   const [section, setSection] = useState<Section>('edit')
   const [panelOpen, setPanelOpen] = useState(true)
+  const [layersOpen, setLayersOpen] = useState(false)
 
   return (
     <div className="app">
@@ -36,6 +37,17 @@ export default function App() {
         >
           이
         </button>
+        <button
+          className={layersOpen ? 'on' : ''}
+          onClick={() => {
+            setPage('editor')
+            setLayersOpen((open) => !open)
+          }}
+          aria-label="레이어"
+          title="레이어"
+        >
+          레
+        </button>
         <button className={page === 'report' ? 'on' : ''} onClick={() => setPage('report')} aria-label="보고" title="보고">
           보
         </button>
@@ -44,7 +56,7 @@ export default function App() {
         </button>
       </nav>
       <div className="editor-slot" hidden={page !== 'editor'}>
-        <EditorPage active={page === 'editor'} section={section} panelOpen={panelOpen} />
+        <EditorPage active={page === 'editor'} section={section} panelOpen={panelOpen} layersOpen={layersOpen} onToggleLayers={() => setLayersOpen((open) => !open)} />
       </div>
       {page === 'report' ? <ReportPage /> : null}
     </div>

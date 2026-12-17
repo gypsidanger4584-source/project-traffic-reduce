@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RoadEditPanel } from '../components/RoadEditPanel'
 import { RoadMap } from '../components/RoadMap'
-import { HOTKEY_HINTS, toolLabel } from '../hotkeys'
+import { HOTKEY_HINTS } from '../hotkeys'
 import { ROUTE_OD_ID } from '../services/editorApi'
 import { searchPlaces, type PlaceHit } from '../services/placeSearch'
 import { clipBranch, loadRoadIndex, nearestRoad, roadByEdge, shortestPath, type RouteBox } from '../services/roadNetwork'
@@ -21,15 +21,39 @@ const modes: { id: ControlMode; label: string }[] = [
 
 const grades: RoadClass[] = ['arterial', 'local', 'alley']
 
-export function EditorPage({ active, section, panelOpen }: { active: boolean; section: 'edit' | 'event'; panelOpen: boolean }) {
+export function EditorPage({
+  active,
+  section,
+  panelOpen,
+  layersOpen,
+  onToggleLayers,
+}: {
+  active: boolean
+  section: 'edit' | 'event'
+  panelOpen: boolean
+  layersOpen: boolean
+  onToggleLayers: () => void
+}) {
   return (
     <EditorStoreProvider>
-      <EditorLayout active={active} section={section} panelOpen={panelOpen} />
+      <EditorLayout active={active} section={section} panelOpen={panelOpen} layersOpen={layersOpen} onToggleLayers={onToggleLayers} />
     </EditorStoreProvider>
   )
 }
 
-function EditorLayout({ active, section, panelOpen }: { active: boolean; section: 'edit' | 'event'; panelOpen: boolean }) {
+function EditorLayout({
+  active,
+  section,
+  panelOpen,
+  layersOpen,
+  onToggleLayers,
+}: {
+  active: boolean
+  section: 'edit' | 'event'
+  panelOpen: boolean
+  layersOpen: boolean
+  onToggleLayers: () => void
+}) {
   const store = useEditorStore()
   const [showAlleys, setShowAlleys] = useState(false)
   const [showArterial, setShowArterial] = useState(true)
@@ -147,26 +171,6 @@ function EditorLayout({ active, section, panelOpen }: { active: boolean; section
         ) : null}
         {section === 'edit' ? (
           <>
-            <label className="check">
-              <input type="checkbox" checked={showArterial} onChange={(event) => setShowArterial(event.target.checked)} />
-              간선
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={showLocal} onChange={(event) => setShowLocal(event.target.checked)} />
-              이면도로
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={showAlleys} onChange={(event) => setShowAlleys(event.target.checked)} />
-              골목
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={showEvents} onChange={(event) => setShowEvents(event.target.checked)} />
-              이벤트
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={showBasemap} onChange={(event) => setShowBasemap(event.target.checked)} />
-              배경 지도
-            </label>
             <div className="row">
               <button type="button" onClick={() => saveScenario(store.scenario, setFileNote)}>
                 저장
@@ -320,7 +324,35 @@ function EditorLayout({ active, section, panelOpen }: { active: boolean; section
           }}
           onManualRoad={(road, point) => saveManualRoad(store, road, point, setRouteNote)}
         />
-        <div className="tool-bar">도구 {toolLabel[store.activeTool]}</div>
+        <div className="map-tools">
+          <button type="button" className={store.activeTool === 'autoRoute' ? 'on' : ''} onClick={() => store.setActiveTool(store.activeTool === 'autoRoute' ? 'none' : 'autoRoute')}>
+            경로
+          </button>
+          <button type="button" className={store.activeTool === 'incident' ? 'on' : ''} onClick={() => store.setActiveTool('incident')}>
+            이벤트
+          </button>
+          <button type="button" className={store.activeTool === 'detour' ? 'on' : ''} onClick={() => store.setActiveTool(store.activeTool === 'detour' ? 'none' : 'detour')}>
+            우회
+          </button>
+          <button type="button" className={store.activeTool === 'traffic' ? 'on' : ''} onClick={() => store.setActiveTool(store.activeTool === 'traffic' ? 'none' : 'traffic')}>
+            교통량
+          </button>
+          <button type="button" onClick={() => store.undo()}>
+            되돌리기
+          </button>
+          <button type="button" className={layersOpen ? 'on' : ''} onClick={onToggleLayers}>
+            레이어
+          </button>
+          {layersOpen ? (
+            <div className="layer-pop">
+              <LayerCheck label="간선" checked={showArterial} onChange={setShowArterial} />
+              <LayerCheck label="이면도로" checked={showLocal} onChange={setShowLocal} />
+              <LayerCheck label="골목" checked={showAlleys} onChange={setShowAlleys} />
+              <LayerCheck label="이벤트" checked={showEvents} onChange={setShowEvents} />
+              <LayerCheck label="배경 지도" checked={showBasemap} onChange={setShowBasemap} />
+            </div>
+          ) : null}
+        </div>
         <div className="count">도로 {visible}개</div>
         <div className="legend">
           {grades.map((grade) => (
@@ -339,6 +371,15 @@ function EditorLayout({ active, section, panelOpen }: { active: boolean; section
         </div>
       </div>
     </div>
+  )
+}
+
+function LayerCheck({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      {label}
+    </label>
   )
 }
 

@@ -393,11 +393,50 @@ select {
   font-size: 13px;
 }
 
-.tool-bar {
+.tool-bar,
+.map-tools {
   top: 12px;
   left: 12px;
-  padding: 6px 10px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  z-index: 2;
+}
+
+.map-tools {
+  position: absolute;
+  background: #fff;
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+}
+
+.map-tools button {
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #1b2430;
+  padding: 0 8px;
+}
+
+.map-tools button.on {
+  background: #111827;
+  color: #fff;
   font-weight: 700;
+}
+
+.layer-pop {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  width: 160px;
+  background: #fff;
+  border: 1px solid #e5e8ec;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .key-hint {
