@@ -3,17 +3,19 @@ import { LngLatBounds, Map, NavigationControl } from 'maplibre-gl'
 import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { bearingNear, clipBranch, directionMarks, expandRoad, loadRoadIndex, paintSpan, projectOnto, shapeOf, streetSegments } from '../services/roadNetwork'
-import type { ActiveTool, GeoPoint, RoadClass, RoadProperties } from '../types'
+import type { ActiveTool, GeoPoint, IncidentKind, RoadClass, RoadProperties } from '../types'
 import {
+  accidentPurple,
   asphalt,
   asphaltMid,
   blankMapStyle,
-  detourGreen,
   centerYellow,
+  detourGreen,
+  eventColor,
   hoverBlue,
   hoverOutline,
+  jamOrange,
   jamRed,
-  jamYellow,
   junctionsUrl,
   laneWhite,
   mapStyleUrl,
@@ -40,11 +42,11 @@ const detailZoom = 17.5
 const displayLaneMeters = 3.2
 const metersPerDegLat = 111320
 
-type MapTag = { id: string; label: string; point: GeoPoint; kind: 'alert' | 'jam' }
+type MapTag = { id: string; label: string; point: GeoPoint; kind: IncidentKind }
 type Mark = {
   id: string
   edgeIds: string[]
-  kind: 'alert' | 'jam'
+  kind: IncidentKind
   fromM: number | null
   toM: number | null
   limitFromM: number | null
@@ -171,6 +173,8 @@ export function RoadMap({
     let dragTo: GeoPoint | null = null
     let spanDrag: { id: string; role: 'start' | 'end' } | null = null
     let spanAlong = 0
+    let spanFrame = 0
+    let spanPoint: GeoPoint | null = null
     let suppressClick = false
     let pointerX = 0
     let pointerY = 0
@@ -267,8 +271,15 @@ export function RoadMap({
         return
       }
       if (spanDrag) {
-        const along = moveSpan(map, marksRef.current, spanDrag, point)
-        if (along != null) spanAlong = along
+        spanPoint = point
+        if (!spanFrame) {
+          spanFrame = requestAnimationFrame(() => {
+            spanFrame = 0
+            if (!spanDrag || !spanPoint) return
+            const along = moveSpan(map, marksRef.current, spanDrag, spanPoint)
+            if (along != null) spanAlong = along
+          })
+        }
         return
       }
       const feature = pickRoad(map, event.point, showAlleysRef.current)
@@ -356,6 +367,18 @@ export function RoadMap({
       })
     }
 
+    function onSpanKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || !spanDrag) return
+      event.preventDefault()
+      event.stopPropagation()
+      spanDrag = null
+      spanPoint = null
+      if (spanFrame) cancelAnimationFrame(spanFrame)
+      spanFrame = 0
+      map.dragPan.enable()
+      moveSpan(map, marksRef.current, { id: '', role: 'start' }, { lon: 0, lat: 0 }, true)
+    }
+
     map.on('mousedown', onMouseDown)
     map.on('mousemove', onMouseMove)
     map.on('mouseup', onMouseUp)
@@ -363,6 +386,7 @@ export function RoadMap({
     map.on('dblclick', onDoubleClick)
     window.addEventListener('mouseup', onMouseUp)
     window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('keydown', onSpanKey, true)
 
     map.on('sourcedata', (event) => {
       if (event.sourceId !== 'roads' || !event.isSourceLoaded) return
@@ -410,6 +434,7 @@ export function RoadMap({
       dead = true
       window.removeEventListener('mouseup', onMouseUp)
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('keydown', onSpanKey, true)
       map.remove()
       mapRef.current = null
     }
@@ -884,12 +909,11 @@ function ensureRoads(map: Map) {
     id: 'jam-line',
     type: 'line',
     source: 'jam',
-    maxzoom: streetZoom,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-color': ['match', ['get', 'kind'], 'jam', jamYellow, jamRed],
-      'line-width': 4,
-      'line-opacity': 0.55,
+      'line-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
+      'line-width': 5,
+      'line-opacity': 0.95,
     },
   })
   map.addLayer({
@@ -972,7 +996,7 @@ function ensureRoads(map: Map) {
     source: 'tags',
     paint: {
       'circle-radius': 5,
-      'circle-color': ['match', ['get', 'kind'], 'jam', jamYellow, jamRed],
+      'circle-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
       'circle-stroke-color': '#fff',
       'circle-stroke-width': 1,
     },
@@ -983,7 +1007,7 @@ function ensureRoads(map: Map) {
     source: 'incident-handle',
     paint: {
       'circle-radius': 9,
-      'circle-color': ['match', ['get', 'kind'], 'jam', jamYellow, jamRed],
+      'circle-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
       'circle-stroke-color': '#fff',
       'circle-stroke-width': 2,
     },
@@ -995,7 +1019,7 @@ function ensureRoads(map: Map) {
     paint: {
       'circle-radius': 7,
       'circle-color': '#ffffff',
-      'circle-stroke-color': ['match', ['get', 'kind'], 'jam', jamYellow, jamRed],
+      'circle-stroke-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
       'circle-stroke-width': 3,
     },
   })
@@ -1012,7 +1036,7 @@ function ensureRoads(map: Map) {
     },
     paint: {
       'text-color': '#ffffff',
-      'text-halo-color': ['match', ['get', 'kind'], 'jam', jamYellow, jamRed],
+      'text-halo-color': ['match', ['get', 'kind'], 'jam', jamOrange, 'accident', accidentPurple, jamRed],
       'text-halo-width': 6,
     },
   })
@@ -1094,14 +1118,10 @@ function syncOverlays(
         flowFeatures.push(pointFeature({ lon: mark.coord[0], lat: mark.coord[1] }, { bearing: String(mark.bearing) }))
       }
     }
+    eventFeatures.push(...eventRibbons(marks))
     for (const mark of marks) {
       const clip = paintSpan(mark.edgeIds, mark.fromM, mark.toM)
       if (!clip) continue
-      const shape = shapeOf(mark.edgeIds)
-      const lanes = shape ? shape.numLanes.reduce((sum, count) => sum + count, 0) : 2
-      const half = Math.max(1.6, (lanes * displayLaneMeters) / 2)
-      const color = mark.kind === 'jam' ? jamYellow : jamRed
-      eventFeatures.push(ribbonFeature(clip.coords, half, color))
       for (const arrow of directionMarks(clip.coords, 40)) {
         flowFeatures.push(pointFeature({ lon: arrow.coord[0], lat: arrow.coord[1] }, { bearing: String(arrow.bearing) }))
       }
@@ -1119,7 +1139,7 @@ function syncOverlays(
       return { ...feature, properties: { ...feature.properties, label: tag?.label ?? '' } }
     }),
   })
-  const active = showLanes && road ? marks.find((mark) => mark.kind === 'alert' && mark.edgeIds.join('|') === road.edge_id.join('|')) : undefined
+  const active = showLanes && road ? marks.find((mark) => mark.kind !== 'jam' && mark.edgeIds.join('|') === road.edge_id.join('|')) : undefined
   const clip = active ? paintSpan(active.edgeIds, active.fromM, active.toM) : null
   const lanes = clip ? laneGeometryFrom(clip.coords, road?.numLanes ?? [], closedLanes) : showLanes && road ? laneGeometry(map, road, closedLanes) : null
   laneSource.setData(lanes ? lanes.lines : emptyCollection)
@@ -1141,7 +1161,36 @@ function drawnMarks(marks: Mark[]) {
   return { lines, mains, ends }
 }
 
-function moveSpan(map: Map, marks: Mark[], drag: { id: string; role: 'start' | 'end' }, point: GeoPoint) {
+function eventRibbons(marks: Mark[]) {
+  const features = []
+  for (const mark of marks) {
+    const clip = paintSpan(mark.edgeIds, mark.fromM, mark.toM)
+    if (!clip) continue
+    const shape = shapeOf(mark.edgeIds)
+    const lanes = shape ? shape.numLanes.reduce((sum, count) => sum + count, 0) : 2
+    const half = Math.max(1.6, (lanes * displayLaneMeters) / 2)
+    const ribbon = ribbonFeature(clip.coords, half, eventColor(mark.kind))
+    if (ribbon) features.push(ribbon)
+  }
+  return features
+}
+
+function paintMarkGeometry(map: Map, marks: Mark[]) {
+  const drawn = drawnMarks(marks)
+  ;(map.getSource('jam') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.lines })
+  ;(map.getSource('span-handles') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.ends })
+  ;(map.getSource('incident-handle') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.mains })
+  ;(map.getSource('event-bands') as GeoJSONSource | undefined)?.setData({
+    type: 'FeatureCollection',
+    features: eventRibbons(marks),
+  })
+}
+
+function moveSpan(map: Map, marks: Mark[], drag: { id: string; role: 'start' | 'end' }, point: GeoPoint, reset = false) {
+  if (reset) {
+    paintMarkGeometry(map, marks)
+    return null
+  }
   const mark = marks.find((item) => item.id === drag.id)
   const hit = mark ? projectOnto(mark.edgeIds, point) : null
   if (!mark || !hit) return null
@@ -1152,10 +1201,10 @@ function moveSpan(map: Map, marks: Mark[], drag: { id: string; role: 'start' | '
   let toM = drag.role === 'end' ? Math.max(along, (mark.fromM ?? lo) + 5) : (mark.toM ?? along)
   fromM = Math.min(hi, Math.max(lo, fromM))
   toM = Math.min(hi, Math.max(lo, toM))
-  const drawn = drawnMarks(marks.map((item) => (item.id === mark.id ? { ...item, fromM, toM } : item)))
-  ;(map.getSource('jam') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.lines })
-  ;(map.getSource('span-handles') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.ends })
-  ;(map.getSource('incident-handle') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: drawn.mains })
+  paintMarkGeometry(
+    map,
+    marks.map((item) => (item.id === mark.id ? { ...item, fromM, toM } : item)),
+  )
   return drag.role === 'start' ? fromM : toM
 }
 

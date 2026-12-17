@@ -203,7 +203,7 @@ function EditorLayout({ active }: { active: boolean }) {
           marks={store.scenario.incidents.map((item) => ({
             id: item.id,
             edgeIds: item.edgeIds,
-            kind: item.kind === 'jam' ? ('jam' as const) : ('alert' as const),
+            kind: item.kind,
             fromM: item.spanFrom?.meters ?? null,
             toM: item.spanTo?.meters ?? null,
             limitFromM: item.limitFromM,
@@ -221,7 +221,7 @@ function EditorLayout({ active }: { active: boolean }) {
           detourEnds={drawn ? { origin: drawn.origin, destination: drawn.destination } : null}
           tags={store.scenario.incidents.flatMap((item) =>
             item.point
-              ? [{ id: item.id, label: tagLabel(item.kind), point: item.point, kind: item.kind === 'jam' ? ('jam' as const) : ('alert' as const) }]
+              ? [{ id: item.id, label: tagLabel(item.kind), point: item.point, kind: item.kind }]
               : [],
           )}
           showLanes={laneIncident != null}
