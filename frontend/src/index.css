@@ -182,6 +182,9 @@ select {
   border-radius: 8px;
   background: transparent;
   color: #5a6472;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 0 2px;
 }
 
 .segment button.on,

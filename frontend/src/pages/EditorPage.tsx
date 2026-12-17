@@ -456,9 +456,6 @@ function EndFields({
   }, [text, placeLabel])
   return (
     <div>
-      <button type="button" className={picking ? 'on' : ''} onClick={onPick}>
-        {picking ? `${label} 찍는 중` : `${label} 지도에서`}
-      </button>
       <div className="place-row">
         <input
           aria-label={label}
